@@ -29,6 +29,10 @@ desktop, next to kiwi-proxy and kiwi-custodia.
   CI runs the tests on Ubuntu and builds the browser image with Podman.
 - License: GPL-3.0-or-later
 
+> [!NOTE]
+> Made with the help of AI (Anthropic's Claude, GitHub Copilot) and tested before every release.
+> Mistakes can still happen: please [tell us](https://github.com/derlocke-ng/kiwi-fox/issues).
+
 ## Install
 
 ```bash
