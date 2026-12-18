@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- `tools/notice-check.sh` checks that the notice bar is still kiwi-template's;
+  CI runs it. Workflow actions are pinned to commit SHAs.
+
 - **The window reads in the background:** each refresh reads the profiles
   once and asks podman once which containers run (it was two or three podman
   commands per profile, on the main loop, every 4 seconds). If podman doesn't
