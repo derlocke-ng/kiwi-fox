@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- **64-bit ARM:** Firefox, Tor Browser and LibreWolf are downloaded for the
+  machine's architecture (x86-64 or aarch64); the browser image is built and
+  tested on ARM in CI as well. Camoufox is not yet: its project renamed
+  itself (Camoucat) and needs its own look first.
+
 - The empty window also names the free plugins not installed (kiwi-proxy 0.31+):
   `kiwi install kiwi-plugin-vpn` for Riseup VPN, `kiwi install kiwi-plugin-tor`
   for Tor.

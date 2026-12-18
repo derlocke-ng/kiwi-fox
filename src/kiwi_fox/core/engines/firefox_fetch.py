@@ -22,12 +22,13 @@ import urllib.request
 from pathlib import Path
 
 from .. import paths
+from . import arch
 
 # Mozilla's version index and the per-release artifact layout.
 VERSIONS_JSON = "https://product-details.mozilla.org/1.0/firefox_versions.json"
 RELEASE_BASE = "https://archive.mozilla.org/pub/firefox/releases/{v}"
 # The one build this engine is: the path SHA512SUMS lists it under.
-TARBALL_PATH = "linux-x86_64/en-US/firefox-{v}.tar.xz"
+TARBALL_PATH = arch.name("mozilla") + "/en-US/firefox-{v}.tar.xz"
 TARBALL = RELEASE_BASE + "/" + TARBALL_PATH
 TARBALL_ASC = TARBALL + ".asc"
 SHA512SUMS = RELEASE_BASE + "/SHA512SUMS"

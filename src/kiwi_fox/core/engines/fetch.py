@@ -16,10 +16,15 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from .. import paths
+from . import arch
 
 API_LATEST = "https://api.github.com/repos/daijro/camoufox/releases/latest"
 API_ALL = "https://api.github.com/repos/daijro/camoufox/releases?per_page=30"
-ASSET_RE = re.compile(r"^camoufox-(?P<ver>[0-9.]+)-beta\.(?P<beta>\d+)-lin\.x86_64\.zip$")
+ASSET_RE = re.compile(
+    r"^camoufox-(?P<ver>[0-9.]+)-beta\.(?P<beta>\d+)-lin\."
+    + re.escape(arch.name("camoufox"))
+    + r"\.zip$"
+)
 
 
 def _get_json(url: str, timeout: int = 60):
@@ -48,7 +53,7 @@ def discover(version: str | None = None, *, allow_prerelease: bool = False) -> t
                 continue
             return m["ver"], rel["tag_name"], asset["browser_download_url"]
     raise RuntimeError(
-        f"no Linux x86_64 asset found for version {version or 'latest'}"
+        f"no Linux {arch.machine()} asset found for version {version or 'latest'}"
         + ("" if allow_prerelease else " (try --prerelease)")
     )
 
@@ -632,7 +637,9 @@ def relax_policies(engine_dir: Path) -> bool:
 
 # ----------------------------------------------------- version-matched helpers
 MOZ_RELEASE = (
-    "https://ftp.mozilla.org/pub/firefox/releases/{v}/linux-x86_64/en-US/firefox-{v}.tar.xz"
+    "https://ftp.mozilla.org/pub/firefox/releases/{v}/"
+    + arch.name("mozilla")
+    + "/en-US/firefox-{v}.tar.xz"
 )
 
 
@@ -685,7 +692,9 @@ def install_gl_helpers_from_mozilla(engine_dir: Path, version: str) -> list[str]
 
 
 # -------------------------------------------------------------- language packs
-LANGPACK_URL = "https://ftp.mozilla.org/pub/firefox/releases/{v}/linux-x86_64/xpi/{locale}.xpi"
+LANGPACK_URL = (
+    "https://ftp.mozilla.org/pub/firefox/releases/{v}/" + arch.name("mozilla") + "/xpi/{locale}.xpi"
+)
 
 
 def langpack(version: str, locale: str) -> Path:

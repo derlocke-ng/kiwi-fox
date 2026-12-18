@@ -22,6 +22,7 @@ import urllib.request
 from pathlib import Path
 
 from .. import paths
+from . import arch
 from .firefox_fetch import (
     FetchError,
     _keyring_from,
@@ -33,8 +34,12 @@ from .firefox_fetch import (
 
 # The per-platform release index (what Whonix's tb-updater reads) and the dist
 # layout. The index is unsigned — a hint only.
-VERSION_JSON = "https://aus1.torproject.org/torbrowser/update_3/release/download-linux-x86_64.json"
-TARBALL = "https://dist.torproject.org/torbrowser/{v}/tor-browser-linux-x86_64-{v}.tar.xz"
+VERSION_JSON = (
+    f"https://aus1.torproject.org/torbrowser/update_3/release/download-{arch.name('tor')}.json"
+)
+TARBALL = (
+    "https://dist.torproject.org/torbrowser/{v}/tor-browser-" + arch.name("tor") + "-{v}.tar.xz"
+)
 TARBALL_ASC = TARBALL + ".asc"
 
 # The Tor Browser signing key is published at this WKD address (named on the Tor

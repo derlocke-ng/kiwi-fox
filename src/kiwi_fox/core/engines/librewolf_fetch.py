@@ -21,10 +21,15 @@ import urllib.request
 from pathlib import Path
 
 from .. import paths
+from . import arch
 from .firefox_fetch import FetchError, _get, _keyring_from, _safe_extract, gpgv_ok, key_fingerprint
 
 RELEASES = "https://codeberg.org/api/v1/repos/librewolf/bsys6/releases?limit=30"
-TARBALL = "https://dl.librewolf.net/librewolf/{v}/librewolf-{v}-linux-x86_64-package.tar.xz"
+TARBALL = (
+    "https://dl.librewolf.net/librewolf/{v}/librewolf-{v}-"
+    + arch.name("librewolf")
+    + "-package.tar.xz"
+)
 SIGNATURE = TARBALL + ".sig"
 # LibreWolf Maintainers <gpg@librewolf.net>
 KEY_FINGERPRINT = "662E3CDD6FE329002D0CA5BB40339DD82B12EF16"
@@ -70,7 +75,7 @@ def versions(listing: object) -> list[str]:
         tag = str(rel.get("tag_name") or "")
         if not _VERSION.match(tag) or rel.get("draft") or rel.get("prerelease"):
             continue
-        want = f"librewolf-{tag}-linux-x86_64-package.tar.xz"
+        want = f"librewolf-{tag}-{arch.name('librewolf')}-package.tar.xz"
         if any(a.get("name") == want for a in rel.get("assets") or []):
             out.append(tag)
     return sorted(out, key=_version_key, reverse=True)
