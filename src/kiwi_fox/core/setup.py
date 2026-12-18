@@ -1,7 +1,7 @@
 """First-run setup: everything needed before a profile can launch.
 
 Deliberately *not* done at install time — building images and downloading a
-~630 MB engine needs network at the wrong moment and would make `kiwi install`
+~1.3 GB engine needs network at the wrong moment and would make `kiwi install`
 look broken. This is the one command a new user runs.
 
 The browser half is done here; the network half — the gateway image, DNS
@@ -147,7 +147,7 @@ def run(progress: Progress | None = None, *, engine_version: str | None = None) 
 
     installed = engine_fetch.installed()
     if engine_version or not installed:
-        say("Downloading Camoufox (~630 MB)…")
+        say("Downloading Camoufox (~1.3 GB)…")
         path = engine_fetch.fetch(engine_version)
         version = path.name.removeprefix("camoufox-")
         steps.append(f"engine: camoufox {version}")

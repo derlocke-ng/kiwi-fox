@@ -100,7 +100,7 @@ EOF
     echo "installed $APP to $KIWI_PREFIX"
     echo
     echo "First run:  $APP setup"
-    echo "  the browser image and Camoufox (~630 MB), then kiwi-proxy's setup: the"
+    echo "  the browser image and Camoufox (~1.3 GB), then kiwi-proxy's setup: the"
     echo "  gateway image, DNS data and the images of any provider modules"
     echo
     if [[ "${KIWI_GUI:-1}" == 1 ]]; then

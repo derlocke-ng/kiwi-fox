@@ -18,6 +18,7 @@ import contextlib
 import functools
 import hashlib
 import json
+import mmap
 import re
 import shutil
 import urllib.request
@@ -201,8 +202,10 @@ def _engine_manifest(engine_dir: Path) -> dict | None:
 @functools.lru_cache(maxsize=16)
 def _reads_config(lib: str, size: int, mtime_ns: int) -> bool:
     # size and mtime are the cache key: a replaced engine is read again.
-    with open(lib, "rb") as fh:
-        return CONFIG_VAR in fh.read()
+    # Mapped, not read: the window asks this too, and the library is 180 MB with
+    # the name near its start.
+    with open(lib, "rb") as fh, mmap.mmap(fh.fileno(), 0, access=mmap.ACCESS_READ) as data:
+        return data.find(CONFIG_VAR) != -1
 
 
 def reads_config(engine_dir: Path) -> bool:
@@ -212,7 +215,7 @@ def reads_config(engine_dir: Path) -> bool:
     try:
         st = lib.stat()
         return _reads_config(str(lib), st.st_size, st.st_mtime_ns)
-    except OSError:
+    except (OSError, ValueError):  # ValueError: an empty file cannot be mapped
         return False
 
 
