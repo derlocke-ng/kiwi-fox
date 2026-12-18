@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- **Profile records and settings are private and written whole:** 0600 files
+  (0700 for folders Kiwi Fox creates), a unique temporary file beside each,
+  then one rename. Folders you already have keep their mode.
 - With kiwi-proxy 0.30, no browser is started into a gateway that is not
   ready: the start says why (its resolver did not answer, say).
 - **Profiles that do not read are shown, not skipped.** A profile saved with a

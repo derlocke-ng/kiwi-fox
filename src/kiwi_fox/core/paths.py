@@ -74,3 +74,23 @@ def gateway_name(exit_id: str) -> str:
 
 def browser_name(profile_id: str) -> str:
     return f"{PREFIX}-br-{profile_id[:12]}"
+
+
+def write_private(path: Path, payload: str) -> None:
+    """Write a private record whole: a unique temporary file beside it (0600,
+    from mkstemp), synced, then one rename. A directory it creates is 0700; an
+    existing one keeps its mode. Two writers never share a temporary file."""
+    import os
+    import tempfile
+
+    path.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
+    fd, tmp = tempfile.mkstemp(dir=path.parent, prefix=f".{path.name}.", suffix=".tmp")
+    try:
+        with os.fdopen(fd, "w") as f:
+            f.write(payload)
+            f.flush()
+            os.fsync(f.fileno())
+        os.replace(tmp, path)
+    except BaseException:
+        Path(tmp).unlink(missing_ok=True)
+        raise

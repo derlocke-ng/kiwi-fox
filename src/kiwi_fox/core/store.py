@@ -17,7 +17,6 @@ from __future__ import annotations
 import contextlib
 import datetime as dt
 import json
-import os
 import typing
 import uuid
 from dataclasses import dataclass
@@ -42,10 +41,7 @@ class StoreError(RuntimeError):
 
 
 def _write_json(path: Path, payload: str) -> None:
-    path.parent.mkdir(parents=True, exist_ok=True)
-    tmp = path.with_suffix(path.suffix + ".tmp")
-    tmp.write_text(payload)
-    tmp.replace(path)
+    paths.write_private(path, payload)
 
 
 # --------------------------------------------------------------------- exits
@@ -196,8 +192,9 @@ def create(
 
     profile.color = next_color(p.color for p in list_profiles())
     pdir = paths.profile_dir(profile.id)
+    pdir.mkdir(parents=True, exist_ok=True, mode=0o700)
     for sub in ("browser-data", "downloads"):
-        (pdir / sub).mkdir(parents=True, exist_ok=True)
+        (pdir / sub).mkdir(parents=True, exist_ok=True, mode=0o700)
     # The fingerprint first: list_profiles keys on profile.json, so a crash
     # between the two writes leaves a camoufox profile invisible rather than one
     # that loads but has no fingerprint.
@@ -280,10 +277,7 @@ def _backup(profile_id: str) -> None:
     backup = pdir / BACKUP
     if backup.exists():
         return
-    fd = os.open(backup.with_suffix(".tmp"), os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
-    with os.fdopen(fd, "w") as f:
-        f.write((pdir / "profile.json").read_text())
-    backup.with_suffix(".tmp").replace(backup)
+    paths.write_private(backup, (pdir / "profile.json").read_text())
 
 
 def problems() -> list[Problem]:

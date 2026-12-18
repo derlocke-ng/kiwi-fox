@@ -57,8 +57,4 @@ def load() -> Settings:
 
 
 def save(s: Settings) -> None:
-    p = path()
-    p.parent.mkdir(parents=True, exist_ok=True)
-    tmp = p.with_suffix(".tmp")
-    tmp.write_text(json.dumps(asdict(s), indent=2) + "\n")
-    tmp.replace(p)
+    paths.write_private(path(), json.dumps(asdict(s), indent=2) + "\n")
