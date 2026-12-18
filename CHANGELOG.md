@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.21.1
 
 - **Restoring a profile can no longer lose downloads.** If it failed halfway, the
   downloads folder was deleted. It now moves last, and everything goes back to
