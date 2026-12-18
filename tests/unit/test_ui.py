@@ -7,6 +7,8 @@ build the real widgets, which catches that class of error in `make test`.
 
 from __future__ import annotations
 
+import types
+
 import pytest
 
 gi = pytest.importorskip("gi")
@@ -971,3 +973,23 @@ def test_a_maintenance_job_closes_preferences_and_runs_the_windows_action():
     dialog.present(win)
     page.buttons["win.setup"].emit("clicked")
     assert win.ran == ["win.setup"]
+
+
+def test_with_no_exit_the_window_offers_a_free_one(monkeypatch):
+    from kiwi_proxy import exits, free
+
+    from kiwi_fox.ui.window import Window
+
+    offer = free.Offer("vpn", "riseup", "Riseup VPN (free)", "nearest: Paris", "run on donations")
+    added = []
+    monkeypatch.setattr(exits, "list_exits", lambda: [])
+    monkeypatch.setattr(free, "suggestion", lambda: offer)
+    monkeypatch.setattr(
+        free, "add", lambda o: added.append(o) or types.SimpleNamespace(name="Riseup VPN")
+    )
+    win = Window()
+    _pump_until(lambda: win.free_row.get_visible())
+    assert win.free_button.get_label() == "Add a Free Exit (Riseup VPN)"
+    win.free_button.emit("clicked")
+    _pump_until(lambda: added and not win.free_row.get_visible())
+    assert added == [offer]

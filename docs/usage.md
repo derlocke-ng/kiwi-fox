@@ -29,6 +29,10 @@ kiwi-fox new anon --exit tor-de --engine torbrowser  # Tor Browser on a Tor exit
 kiwi-fox new bare --no-proxy                         # this machine's own connection
 ```
 
+With no kiwi-proxy exit yet, the empty window offers **Add a Free Exit** when
+kiwi-proxy's VPN module is installed: a Riseup VPN exit, free and without an
+account (Riseup runs it on donations).
+
 Every profile needs either `--exit` with an exit from `kiwi-proxy list` or
 `--no-proxy`. [Proxies and provider modules](proxies.md) says how you make an
 exit. Other options that every engine takes:

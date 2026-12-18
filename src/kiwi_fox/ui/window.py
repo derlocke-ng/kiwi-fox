@@ -50,7 +50,7 @@ from .dialogs import (  # noqa: E402
     exit_label,
 )
 from .engines import EnginesDialog, EnginesPage, VersionDialog  # noqa: E402
-from .help import APP, explain, widen  # noqa: E402
+from .help import APP, explain, info_button, widen  # noqa: E402
 from .notice import Notice  # noqa: E402
 
 REFRESH_SECONDS = 4
@@ -176,6 +176,15 @@ class Window(Adw.ApplicationWindow):
         create.connect("clicked", self._on_new)
         buttons = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=12, halign=Gtk.Align.CENTER)
         buttons.append(create)
+        # No exit at all yet: the free one an installed kiwi-proxy module offers
+        # (vpn: Riseup VPN), shown once a look in the background found it.
+        self.free_button = Gtk.Button()
+        self.free_button.add_css_class("pill")
+        self.free_button.connect("clicked", self._on_free)
+        self.free_row = Gtk.Box(spacing=6, halign=Gtk.Align.CENTER, visible=False)
+        self.free_row.append(self.free_button)
+        self._free_offer = None
+        buttons.append(self.free_row)
         if snapshot_ui is not None:
             from_folder = Gtk.Button(label="Use a snapshot folder", halign=Gtk.Align.CENTER)
             from_folder.add_css_class("pill")
@@ -235,9 +244,50 @@ class Window(Adw.ApplicationWindow):
         self._repair_on_start()
         self._look_for_engines()
         self._catch_up()
+        self._look_for_free()
         GLib.timeout_add_seconds(REFRESH_SECONDS, self._tick)
 
     # ------------------------------------------------------------------ list
+
+    # ------------------------------------------------------------- free exit
+    def _look_for_free(self) -> None:
+        try:
+            from kiwi_proxy import free  # kiwi-proxy 0.30+
+        except ImportError:
+            return
+        if exits.list_exits():
+            return
+
+        def found(offer) -> None:
+            if offer is None or self._closed:
+                return
+            self._free_offer = offer
+            self.free_button.set_label(f"Add a Free Exit ({offer.label.replace(' (free)', '')})")
+            if offer.help and (why := info_button(offer.help, app="providers", anchor="free-vpn")):
+                self.free_row.append(why)
+            self.free_row.set_visible(True)
+
+        worker.run(free.suggestion, found, lambda _exc: None)
+
+    def _on_free(self, *_args) -> None:
+        from kiwi_proxy import free
+
+        offer = self._free_offer
+        if offer is None:
+            return
+        self.free_button.set_sensitive(False)
+        self.free_button.set_label("Adding…")
+
+        def done(ex) -> None:
+            self.free_row.set_visible(False)
+            self._toast(f"{ex.name} added: create a profile on it")
+
+        def failed(exc: Exception) -> None:
+            self.free_button.set_sensitive(True)
+            self.free_button.set_label(f"Add a Free Exit ({offer.label.replace(' (free)', '')})")
+            self._alert("No free exit added", str(exc))
+
+        worker.run(lambda: free.add(offer), done, failed)
 
     def _on_close_request(self, *_args) -> bool:
         self._closed = True  # reads still running answer into nothing

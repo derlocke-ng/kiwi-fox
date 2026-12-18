@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- **With no exit yet, the empty window offers Add a Free Exit** (kiwi-proxy
+  0.30+ with its VPN module): a Riseup VPN exit, free, no account.
+
 - `tools/notice-check.sh` checks that the notice bar is still kiwi-template's;
   CI runs it. Workflow actions are pinned to commit SHAs.
 
