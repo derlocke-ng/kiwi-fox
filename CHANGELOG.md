@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.19.0
 
 - **With no exit yet, the empty window offers Add a Free Exit** (kiwi-proxy
   0.30+ with its VPN module): a Riseup VPN exit, free, no account.
