@@ -109,4 +109,9 @@ def test_the_launch_hands_its_plan_to_kiwi_proxy(podman_stub, monkeypatch, tmp_p
     p = store.create("plain", _exit(), None, engine="firefox", engine_version="159.0")
     launch.launch(p)
     assert len(podman_stub.plans) == 1
-    assert podman_stub.ups[-1].reuse is podman_stub.plan
+    from kiwi_proxy import gateway
+
+    if hasattr(gateway, "plan_still_good"):  # kiwi-proxy 0.30+
+        assert podman_stub.ups[-1].reuse is podman_stub.plan
+    else:  # an older kiwi-proxy: nothing it does not know is handed to it
+        assert podman_stub.ups[-1].reuse is None
