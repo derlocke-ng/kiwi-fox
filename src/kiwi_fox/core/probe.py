@@ -25,6 +25,7 @@ from pathlib import Path
 from kiwi_proxy import podman
 
 from . import geometry, launch, paths, store
+from .engines import fetch as engine_fetch
 from .engines.camoufox import PROFILE_MOUNT
 from .fingerprint import webgl
 from .fingerprint import windows11 as w11
@@ -249,7 +250,10 @@ def probe(profile: Profile, *, timeout: int = 70, raw: bool = False, skip: str =
         launch.install_langpack(subject, fp, data)
         launch.write_fontconfig(profile, fp)
 
-        spec = launch.browser_spec(subject, fp, gateway, None, launch.resolv_conf(profile))
+        try:
+            spec = launch.browser_spec(subject, fp, gateway, None, launch.resolv_conf(profile))
+        except engine_fetch.EngineRefused as exc:  # never a probe without the fingerprint
+            raise ProbeError(str(exc)) from exc
         spec.name = name
         real = paths.profile_dir(profile.id)
         swap = {

@@ -35,6 +35,8 @@ def test_arm_machines_get_arm_builds(on):
     assert "librewolf-{v}-linux-arm64-package" in lw.TARBALL
     assert cf.ASSET_RE.match("camoufox-158.0.1-beta.25-lin.arm64.zip")
     assert not cf.ASSET_RE.match("camoufox-158.0.1-beta.25-lin.x86_64.zip")
+    assert cf.ASSET_RE.match("camoucat-159.0-beta.48-lin.arm64.zip")
+    assert not cf.ASSET_RE.match("camoucat-159.0-beta.48-lin.x86_64.zip")
     assert "/linux-aarch64/xpi/" in cf.LANGPACK_URL
 
 
@@ -44,6 +46,7 @@ def test_x86_64_machines_are_as_before(on):
     assert "tor-browser-linux-x86_64-{v}" in tb.TARBALL
     assert "linux-x86_64-package" in lw.TARBALL
     assert cf.ASSET_RE.match("camoufox-158.0.1-beta.25-lin.x86_64.zip")
+    assert cf.ASSET_RE.match("camoucat-159.0-beta.48-lin.x86_64.zip")
 
 
 def test_another_architecture_fails_to_find_rather_than_fetching_a_wrong_build(on):

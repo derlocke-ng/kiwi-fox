@@ -1,12 +1,22 @@
 """Fetch a pinned Camoufox release to a shared, read-only engine directory.
 
 One copy on the host, mounted read-only into every browser container — the
-release zip is ~663 MB, so baking it into an image would be absurd.
+release zip is ~1.3 GB, so baking it into an image would be absurd.
+
+Camoufox renamed itself Camoucat in December 2026 (159.0-beta.45): the
+repository moved to daijro/camoucat, and the archives and the launcher inside
+them are called camoucat. Kiwi Fox still calls the engine "camoufox" — its
+profiles, fingerprints and engine folders (camoufox-<version>) keep that name —
+and runs either build. What it must never do is run one that would not read the
+fingerprint, so every engine is checked before it is installed and before each
+launch (config_problem).
 """
 
 from __future__ import annotations
 
 import contextlib
+import functools
+import hashlib
 import json
 import re
 import shutil
@@ -18,13 +28,45 @@ from pathlib import Path
 from .. import paths
 from . import arch
 
-API_LATEST = "https://api.github.com/repos/daijro/camoufox/releases/latest"
-API_ALL = "https://api.github.com/repos/daijro/camoufox/releases?per_page=30"
+REPO = "daijro/camoucat"  # formerly daijro/camoufox, which redirects here
+API_LATEST = f"https://api.github.com/repos/{REPO}/releases/latest"
+API_ALL = f"https://api.github.com/repos/{REPO}/releases?per_page=30"
 ASSET_RE = re.compile(
-    r"^camoufox-(?P<ver>[0-9.]+)-beta\.(?P<beta>\d+)-lin\."
+    r"^(?P<product>camoufox|camoucat)-(?P<ver>[0-9.]+)-beta\.(?P<beta>\d+)-lin\."
     + re.escape(arch.name("camoufox"))
     + r"\.zip$"
 )
+# The launcher's name in an engine folder: Camoucat's from 159.0-beta.45 on,
+# Camoufox's before. Each has a "-bin" beside it.
+BINARIES = ("camoucat", "camoufox")
+
+# The launch interface a release declares in its manifest.json (upstream's
+# browser/INTERFACE): raised whenever a browser change would break the launchers
+# that drive it — the config variables, their format. Kiwi Fox speaks these; an
+# engine declaring any other is not run, because it might start without the
+# fingerprint. Upstream: "Releases from before manifests carried the field are
+# interface 1."
+KNOWN_INTERFACES = frozenset({1})
+MANIFEST = ".manifest.json"  # the release's manifest.json, kept in the engine folder
+# What Kiwi Fox sets (camoufox.chunk_env): CAMOU_CONFIG_1..N. The engine's
+# MaskConfig builds each name from this literal, so a build that reads them has
+# it in libxul.so.
+CONFIG_VAR = b"CAMOU_CONFIG_\x00"
+
+
+class EngineRefused(RuntimeError):
+    """An engine Kiwi Fox will not install or run: it might not take the fingerprint."""
+
+
+@dataclass(frozen=True)
+class Asset:
+    version: str  # Firefox's base version, which is the engine version Kiwi Fox pins
+    tag: str
+    name: str
+    url: str
+    product: str  # "camoucat" or "camoufox"
+    sha256: str | None  # GitHub's digest of the asset, when it gives one
+    manifest_url: str | None
 
 
 def _get_json(url: str, timeout: int = 60):
@@ -33,8 +75,8 @@ def _get_json(url: str, timeout: int = 60):
         return json.loads(resp.read())
 
 
-def discover(version: str | None = None, *, allow_prerelease: bool = False) -> tuple[str, str, str]:
-    """-> (engine_version, tag, asset_url).
+def discover_asset(version: str | None = None, *, allow_prerelease: bool = False) -> Asset:
+    """The newest Linux build for this machine, or the newest of `version`.
 
     Note GitHub's `/releases/latest` returns the newest *non-prerelease*, which
     for Camoufox is behind the newest beta. Pin deliberately.
@@ -45,21 +87,46 @@ def discover(version: str | None = None, *, allow_prerelease: bool = False) -> t
             continue
         if rel.get("prerelease") and not (allow_prerelease or version):
             continue
-        for asset in rel.get("assets", []):
+        assets = rel.get("assets", [])
+        for asset in assets:
             m = ASSET_RE.match(asset["name"])
             if not m:
                 continue
             if version and m["ver"] != version:
                 continue
-            return m["ver"], rel["tag_name"], asset["browser_download_url"]
+            digest = asset.get("digest") or ""
+            manifest = next(
+                (a["browser_download_url"] for a in assets if a.get("name") == "manifest.json"),
+                None,
+            )
+            return Asset(
+                version=m["ver"],
+                tag=rel["tag_name"],
+                name=asset["name"],
+                url=asset["browser_download_url"],
+                product=m["product"],
+                sha256=digest.removeprefix("sha256:") if digest.startswith("sha256:") else None,
+                manifest_url=manifest,
+            )
     raise RuntimeError(
         f"no Linux {arch.machine()} asset found for version {version or 'latest'}"
         + ("" if allow_prerelease else " (try --prerelease)")
     )
 
 
+def discover(version: str | None = None, *, allow_prerelease: bool = False) -> tuple[str, str, str]:
+    """-> (engine_version, tag, asset_url)."""
+    a = discover_asset(version, allow_prerelease=allow_prerelease)
+    return a.version, a.tag, a.url
+
+
 def target_dir(engine_version: str) -> Path:
     return paths.engines_dir() / f"camoufox-{engine_version}"
+
+
+def binary(engine_dir: Path) -> str | None:
+    """The launcher in an engine folder: "camoucat", "camoufox", or None."""
+    return next((b for b in BINARIES if (engine_dir / b).exists()), None)
 
 
 def _version_key(version: str) -> tuple[int, ...]:
@@ -71,7 +138,11 @@ def installed() -> list[str]:
     if not root.exists():
         return []
     return sorted(
-        (d.name.removeprefix("camoufox-") for d in root.iterdir() if (d / "camoufox").exists()),
+        (
+            d.name.removeprefix("camoufox-")
+            for d in root.iterdir()
+            if d.name.startswith("camoufox-") and binary(d)
+        ),
         key=_version_key,
     )
 
@@ -82,13 +153,142 @@ def preferred() -> str | None:
     Not simply the newest: an engine without its GPU probe helpers falls back to
     software rendering, and software-rendering performance against a claimed
     discrete GPU is one of our documented tells. So an engine that can render in
-    hardware wins over a newer one that cannot.
+    hardware wins over a newer one that cannot. And never one Kiwi Fox would
+    refuse to start (config_problem).
     """
-    candidates = installed()
+    candidates = [v for v in installed() if config_problem(target_dir(v)) is None]
     if not candidates:
         return None
     ready = [v for v in candidates if can_render_in_hardware(target_dir(v))]
     return (ready or candidates)[-1]
+
+
+# ------------------------------------------------------------- the fingerprint
+def interface_of(manifest: dict | None, product: str) -> int | None:
+    """The launch interface a release declares. A Camoufox release without a
+    manifest is interface 1 (every one of them was); a Camoucat release without
+    one is unknown."""
+    if manifest is None:
+        return 1 if product == "camoufox" else None
+    value = manifest.get("interface", 1)
+    return value if isinstance(value, int) and not isinstance(value, bool) else None
+
+
+def interface_problem(interface: int | None, what: str) -> str | None:
+    if interface in KNOWN_INTERFACES:
+        return None
+    said = (
+        f"declares launch interface {interface}"
+        if interface is not None
+        else ("declares no launch interface")
+    )
+    return (
+        f"{what} {said}; this Kiwi Fox speaks "
+        + ", ".join(str(i) for i in sorted(KNOWN_INTERFACES))
+        + ". It might start without the profile's fingerprint, so Kiwi Fox will not "
+        "run it. Update Kiwi Fox, or use another engine version."
+    )
+
+
+def _engine_manifest(engine_dir: Path) -> dict | None:
+    try:
+        doc = json.loads((engine_dir / MANIFEST).read_text())
+    except (OSError, ValueError):
+        return None
+    return doc if isinstance(doc, dict) else {}
+
+
+@functools.lru_cache(maxsize=16)
+def _reads_config(lib: str, size: int, mtime_ns: int) -> bool:
+    # size and mtime are the cache key: a replaced engine is read again.
+    with open(lib, "rb") as fh:
+        return CONFIG_VAR in fh.read()
+
+
+def reads_config(engine_dir: Path) -> bool:
+    """Whether the engine's own code reads the variables Kiwi Fox puts the
+    fingerprint in. Read out of libxul.so, not assumed from a name or version."""
+    lib = engine_dir / "libxul.so"
+    try:
+        st = lib.stat()
+        return _reads_config(str(lib), st.st_size, st.st_mtime_ns)
+    except OSError:
+        return False
+
+
+def config_problem(engine_dir: Path) -> str | None:
+    """Why this engine must not run a profile, or None when it may.
+
+    A Camoufox profile never starts without its fingerprint. So the engine must
+    be one Kiwi Fox can tell takes it: a launcher it knows, a launch interface
+    it speaks (the release's manifest.json), and code that reads CAMOU_CONFIG.
+    Anything it cannot tell is refused, not guessed.
+    """
+    name = binary(engine_dir)
+    if name is None:
+        return f"no Camoufox or Camoucat launcher in {engine_dir}"
+    problem = interface_problem(
+        interface_of(_engine_manifest(engine_dir), name), f"the engine in {engine_dir}"
+    )
+    if problem:
+        return problem
+    if not reads_config(engine_dir):
+        return (
+            f"the engine in {engine_dir} does not read CAMOU_CONFIG, where Kiwi Fox puts "
+            "the fingerprint; it would start unspoofed, so Kiwi Fox will not run it"
+        )
+    return None
+
+
+# ------------------------------------------------------------------- fonts
+_BUNDLED_FONTS_ON = re.compile(r'Pref\(\s*"gfx\.bundled-fonts\.activate"\s*,\s*1\s*\)')
+
+
+def activates_bundled_fonts(engine_dir: Path) -> bool:
+    """Whether the engine registers its own fonts/ folder at startup: its .cfg
+    sets gfx.bundled-fonts.activate to 1 (Camoufox up to 158; Camoucat 159 dropped
+    it)."""
+    for cfg in BINARIES:
+        with contextlib.suppress(OSError):
+            if _BUNDLED_FONTS_ON.search((engine_dir / f"{cfg}.cfg").read_text(errors="replace")):
+                return True
+    return False
+
+
+def font_groups(engine_dir: Path, os_key: str = "win") -> list[str] | None:
+    """The fonts/ folders an OS reads, from the bundle's groups.json; None for a
+    bundle laid out per OS (fonts/windows/, up to 156)."""
+    try:
+        read_by = json.loads((engine_dir / "fonts" / "groups.json").read_text())["readBy"]
+        groups = read_by[os_key]
+    except (OSError, ValueError, KeyError, TypeError):
+        return None
+    return [g for g in groups if isinstance(g, str) and (engine_dir / "fonts" / g).is_dir()]
+
+
+def _download(url: str, dest: Path, progress=None) -> str:
+    """Download to `dest`; its sha256."""
+    digest = hashlib.sha256()
+    tmp = dest.with_suffix(".part")
+    with urllib.request.urlopen(url, timeout=120) as resp, tmp.open("wb") as out:  # noqa: S310
+        total = int(resp.headers.get("Content-Length") or 0)
+        done = 0
+        while chunk := resp.read(1 << 20):
+            out.write(chunk)
+            digest.update(chunk)
+            done += len(chunk)
+            if progress:
+                progress(done, total)
+    tmp.replace(dest)
+    return digest.hexdigest()
+
+
+def _sha256(path: Path) -> str:
+    digest = hashlib.sha256()
+    with path.open("rb") as fh:
+        while chunk := fh.read(1 << 20):
+            digest.update(chunk)
+    return digest.hexdigest()
 
 
 def fetch(
@@ -98,25 +298,32 @@ def fetch(
     force: bool = False,
     progress=None,
 ) -> Path:
-    engine_version, tag, url = discover(version, allow_prerelease=allow_prerelease)
-    dest = target_dir(engine_version)
-    if (dest / "camoufox").exists() and not force:
+    asset = discover_asset(version, allow_prerelease=allow_prerelease)
+    dest = target_dir(asset.version)
+    if binary(dest) and not force:
         return dest
-    paths.engines_dir().mkdir(parents=True, exist_ok=True)
-    zip_path = paths.cache_dir() / f"camoufox-{tag}.zip"
-    zip_path.parent.mkdir(parents=True, exist_ok=True)
 
-    if not zip_path.exists() or force:
-        tmp = zip_path.with_suffix(".part")
-        with urllib.request.urlopen(url, timeout=120) as resp, tmp.open("wb") as out:  # noqa: S310
-            total = int(resp.headers.get("Content-Length") or 0)
-            done = 0
-            while chunk := resp.read(1 << 20):
-                out.write(chunk)
-                done += len(chunk)
-                if progress:
-                    progress(done, total)
-        tmp.replace(zip_path)
+    # Before 1.3 GB are downloaded: a release in a launch interface Kiwi Fox
+    # does not speak is not installed at all.
+    manifest = _get_json(asset.manifest_url) if asset.manifest_url else None
+    if manifest is not None and not isinstance(manifest, dict):
+        raise EngineRefused(f"{asset.tag}: its manifest.json is not an object")
+    if problem := interface_problem(interface_of(manifest, asset.product), asset.tag):
+        raise EngineRefused(problem)
+
+    paths.engines_dir().mkdir(parents=True, exist_ok=True)
+    zip_path = paths.cache_dir() / asset.name
+    zip_path.parent.mkdir(parents=True, exist_ok=True)
+    if zip_path.exists() and not force:
+        got = _sha256(zip_path) if asset.sha256 else None
+    else:
+        got = _download(asset.url, zip_path, progress)
+    if asset.sha256 and got != asset.sha256:
+        zip_path.unlink(missing_ok=True)
+        raise EngineRefused(
+            f"{asset.name} does not match the checksum GitHub gives for it "
+            f"(sha256 {got}, expected {asset.sha256}); it was deleted"
+        )
 
     staging = dest.with_suffix(".incoming")
     shutil.rmtree(staging, ignore_errors=True)
@@ -128,16 +335,22 @@ def fetch(
             mode = info.external_attr >> 16
             if mode:
                 (staging / info.filename).chmod(mode & 0o7777)
-    if not (staging / "camoufox").exists():
+    name = binary(staging)
+    if name is None:
         shutil.rmtree(staging, ignore_errors=True)
-        raise RuntimeError("archive did not contain a camoufox binary")
-    for helper in ("camoufox", "camoufox-bin"):
+        raise RuntimeError("archive did not contain a camoucat or camoufox binary")
+    for helper in (name, f"{name}-bin"):
         p = staging / helper
         if p.exists():
             p.chmod(0o755)
+    if manifest is not None:
+        (staging / MANIFEST).write_text(json.dumps(manifest, indent=2) + "\n")
+    if problem := config_problem(staging):
+        shutil.rmtree(staging, ignore_errors=True)
+        raise EngineRefused(problem.replace(str(staging), asset.name))
     shutil.rmtree(dest, ignore_errors=True)
     staging.replace(dest)
-    (dest / ".tag").write_text(tag + "\n")
+    (dest / ".tag").write_text(asset.tag + "\n")
     # Address-bar search is unusable until this runs; see repair_search.
     with contextlib.suppress(RepairError):
         repair_search(dest)
@@ -176,11 +389,31 @@ class RepairError(RuntimeError):
     pass
 
 
+def _jar(path: Path) -> zipfile.ZipFile:
+    """Open one of the engine's .ja archives for reading.
+
+    Camoucat 159 packs omni.ja in Mozilla's optimised jar layout (the central
+    directory first, behind a 4-byte read-ahead length), which Firefox reads and
+    Python's zipfile does not. Such a build is not edited: its tweaks are skipped,
+    with this reason, rather than half-applied.
+    """
+    try:
+        return zipfile.ZipFile(path)
+    except zipfile.BadZipFile as exc:
+        raise RepairError(
+            f"{path.name} is in Mozilla's optimised jar layout, which kiwi-fox cannot edit"
+        ) from exc
+
+
 def search_is_disabled(engine_dir: Path) -> bool:
     jar = engine_dir / "omni.ja"
     if not jar.exists():
         return False
-    with zipfile.ZipFile(jar) as z:
+    try:
+        z = _jar(jar)
+    except RepairError:
+        return False  # Camoucat: the patch that disabled search is gone upstream
+    with z:
         if SEARCH_SELECTOR not in z.namelist():
             return False
         return STUB_MARKER in z.read(SEARCH_SELECTOR).decode("utf-8", "replace")
@@ -191,7 +424,7 @@ def repair_search(engine_dir: Path, *, backup: bool = True) -> bool:
     jar = engine_dir / "omni.ja"
     if not jar.exists():
         raise RepairError(f"no omni.ja in {engine_dir}")
-    with zipfile.ZipFile(jar) as z:
+    with _jar(jar) as z:
         if SEARCH_SELECTOR not in z.namelist():
             raise RepairError(f"{SEARCH_SELECTOR} not found; engine layout changed")
         source = z.read(SEARCH_SELECTOR).decode("utf-8")
@@ -320,7 +553,7 @@ def _rewrite_jar(engine_dir: Path, jar: str, member: str, transform) -> bool:
     path = engine_dir / jar
     if not path.exists():
         raise RepairError(f"{jar} not found in {engine_dir}")
-    with zipfile.ZipFile(path) as z:
+    with _jar(path) as z:
         if member not in z.namelist():
             raise RepairError(f"{member} not in {jar}; engine layout changed")
         before = z.read(member).decode("utf-8")
@@ -518,7 +751,7 @@ SEARCH_CONFIG = "defaults/settings/main/search-config-v2.json"
 
 
 def search_engine_ids(engine_dir: Path) -> list[str]:
-    with zipfile.ZipFile(engine_dir / "browser/omni.ja") as z:
+    with _jar(engine_dir / "browser/omni.ja") as z:
         doc = json.loads(z.read(SEARCH_CONFIG))
     return sorted(r["identifier"] for r in doc.get("data", []) if r.get("recordType") == "engine")
 
@@ -606,7 +839,7 @@ def relax_policies(engine_dir: Path) -> bool:
     """Drop the policy entries that make this unusable as a browser."""
     path = engine_dir / POLICIES
     if not path.exists():
-        raise RepairError(f"no {POLICIES} in {engine_dir}")
+        return False  # Camoucat ships no policy file: nothing to relax
     doc = json.loads(path.read_text())
     pol = doc.get("policies", {})
     before = json.dumps(pol, sort_keys=True)

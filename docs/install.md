@@ -96,12 +96,13 @@ at any time.
 1. It builds the browser image, `kiwi-fox/browser:latest`, from
    `containers/browser/Containerfile`. The image is based on Fedora 45.
 2. It downloads the newest Camoufox release from the
-   [Camoufox releases on GitHub](https://github.com/daijro/camoufox/releases),
-   if no version is installed yet. The download of Camoufox 158.0.1 is about
+   [project's releases on GitHub](https://github.com/daijro/camoucat/releases),
+   if no version is installed yet. The project is now called Camoucat; see
+   [Engines](engines.md#camoufox). The download of Camoucat 159.0 is about
    1.3 GB. `--engine-version` asks for a specific version.
 3. It adjusts that Camoufox build so that it behaves like stock Firefox: it
    reverts some of Camoufox's changes to the browser's interface, sets
-   DuckDuckGo as the default search, and adds Firefox's GPU probe helpers from
+   DuckDuckGo as the default search (not in [Camoucat 159](engines.md#camoufox)), and adds Firefox's GPU probe helpers from
    Mozilla. [Browser engines](engines.md#camoufox) says what these are.
 4. It measures which GPU the browser will draw with.
 5. It runs `kiwi-proxy setup`: the gateway image, the DNS data, the default

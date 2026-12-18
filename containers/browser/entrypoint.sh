@@ -1,8 +1,9 @@
 #!/usr/bin/env bash
 # kiwi-fox browser — process 1 of a profile's container: starts the engine
 # headfully, with it mounted read-only and the profile mounted read-write. The
-# engine and its binary name are passed in: camoufox (the default, so an older
-# gateway env still works), firefox, or a Tor Browser binary.
+# engine and its binary name are passed in: camoucat (Camoufox since its rename),
+# camoufox (the default, so an older gateway env still works), firefox, or a Tor
+# Browser binary.
 #
 # No Playwright, no juggler, no automation channel: Camoufox's spoofing arrives
 # through the CAMOU_CONFIG_* environment this container was started with, and

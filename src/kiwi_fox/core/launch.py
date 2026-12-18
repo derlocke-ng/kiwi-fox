@@ -489,6 +489,11 @@ def launch(
     except RuntimeError as exc:  # none of that engine installed: say so, plainly
         raise LaunchError(str(exc)) from exc
     binary = engine.binary  # type: ignore[attr-defined]
+    if profile.engine == "camoufox":
+        # Camoucat since the rename (159.0-beta.45), camoufox in the engines before.
+        from .engines import fetch as camoufox_fetch
+
+        binary = camoufox_fetch.binary(engine_dir) or binary
 
     if profile.gpu_accel and gpu.measurement() is None and (engine_dir / binary).exists():
         # Once per host: the rendering prefs depend on whether a GPU is really
@@ -554,6 +559,13 @@ def launch(
             version = f" {profile.engine_version}" if profile.engine_version else ""
             hint = f"kiwi-fox engine fetch{version} --engine {profile.engine}"
         raise LaunchError(f"engine missing at {engine_dir}; run `{hint}`")
+    if profile.engine == "camoufox":
+        # Never a profile without its fingerprint: an engine that might not read
+        # it is not started (fetch.config_problem says why).
+        from .engines import fetch as camoufox_fetch
+
+        if problem := camoufox_fetch.config_problem(engine_dir):
+            raise LaunchError(problem)
 
     write_user_js(profile, fp)
     if profile.engine == "camoufox":

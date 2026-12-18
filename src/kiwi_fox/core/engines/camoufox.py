@@ -18,6 +18,7 @@ from .. import geometry, gpu, paths
 from ..fingerprint import webgl
 from ..fingerprint import windows11 as w11
 from ..models import ContainerSpec, Fingerprint, Profile
+from . import fetch as engine_fetch
 from .gecko import (
     FORWARDER_HOST,
     FORWARDER_PORT,
@@ -295,10 +296,14 @@ class Camoufox:
         # ran with no proxy at all, tried to connect directly, and the firewall
         # correctly dropped it: every page timed out while DNS looked perfect.
         config = self.config(fp, profile, exit_ip)
-        known = engine_keys(paths.engines_dir() / f"camoufox-{fp.engine_version}")
+        engine = engine_fetch.target_dir(fp.engine_version)
+        known = engine_keys(engine)
         if known is not None:
             config = {key: value for key, value in config.items() if key in known}
         env.update(chunk_env("CAMOU_CONFIG", config))
+        # The launcher the entrypoint starts: camoucat since the rename,
+        # camoufox in the engines from before it.
+        env["KF_ENGINE_BIN"] = engine_fetch.binary(engine) or self.binary
         return env
 
     # ---------------------------------------------------------------- spec
@@ -306,7 +311,13 @@ class Camoufox:
         self, profile: Profile, fp: Fingerprint, *, gateway: str | None, exit_ip: str | None
     ) -> ContainerSpec:
         pdir = paths.profile_dir(profile.id)
-        engine = paths.engines_dir() / f"camoufox-{fp.engine_version}"
+        engine = engine_fetch.target_dir(fp.engine_version)
+        # Never a container whose browser would run without the fingerprint: an
+        # engine that may not read it is refused here, for every way a Camoufox
+        # browser is started (a launch, a self-check). With no engine at all
+        # there is nothing to start, and the launch says the engine is missing.
+        if engine_fetch.binary(engine) and (problem := engine_fetch.config_problem(engine)):
+            raise engine_fetch.EngineRefused(problem)
         plan = gpu.plan() if accelerated(profile) else None
         env = self.env(fp, profile, exit_ip)
         if plan:
@@ -573,15 +584,28 @@ def chunk_env(prefix: str, payload: dict[str, object]) -> dict[str, str]:
     }
 
 
-def fontconfig_xml(fp: Fingerprint, engine_dir: str = ENGINE_MOUNT) -> str:
+def fontconfig_xml(
+    fp: Fingerprint, engine_dir: str = ENGINE_MOUNT, *, host_engine: Path | None = None
+) -> str:
     """Expose exactly this profile's font files and nothing else.
 
     Built on top of the engine's own Windows fonts.conf (Tor-Browser derived,
     which already makes the bundled fonts the only system fonts), then rejecting
     the bundled files this profile does not have.
+
+    That fonts.conf names its fonts relative to the working directory, which in
+    the container is not the engine's. Up to 158 the engine found them anyway: it
+    activated its bundled fonts/ folder itself (gfx.bundled-fonts.activate), every
+    OS's set included. Camoucat 159 no longer does (upstream #997), and expects
+    its launcher to name the folders a Windows identity reads; so for an engine
+    that does not activate them, this does, as upstream's launcher does.
+    `host_engine` is the engine folder on this machine (by default the
+    fingerprint's).
     """
     from ..fingerprint import fonts as F
 
+    host = host_engine or engine_fetch.target_dir(fp.engine_version)
+    groups = None if engine_fetch.activates_bundled_fonts(host) else engine_fetch.font_groups(host)
     keep = set(fp.font_files) | {F.EMOJI_FALLBACK}
     every = set(F.files_for(F.all_core_families() + F.all_optional_families()))
     reject = sorted(every - keep)
@@ -592,6 +616,12 @@ def fontconfig_xml(fp: Fingerprint, engine_dir: str = ENGINE_MOUNT) -> str:
         "<fontconfig>",
         f'  <include ignore_missing="no">{engine_dir}/fontconfig/windows/fonts.conf</include>',
     ]
+    # The bundle keeps each face once, in a folder named for the OSes that have
+    # it (W, LW, MW, LMW for Windows), and prefixes its file name: "145__segoeui.ttf".
+    # Never fonts/ itself: fontconfig reads a <dir> recursively, and the other
+    # OSes' faces would become glyph fallbacks.
+    for group in groups or []:
+        lines.append(f"  <dir>{engine_dir}/fonts/{group}</dir>")
     # Only this profile's third-party directories are added, so the families a
     # fingerprinter probes for genuinely differ between profiles.
     for directory in F.third_party_dirs(fp.fonts):
@@ -600,6 +630,9 @@ def fontconfig_xml(fp: Fingerprint, engine_dir: str = ENGINE_MOUNT) -> str:
         "  <selectfont>",
         "    <rejectfont>",
     ]
-    lines += [f"      <glob>{engine_dir}/fonts/windows/{f}</glob>" for f in reject]
+    if groups:
+        lines += [f"      <glob>{engine_dir}/fonts/*__{f}</glob>" for f in reject]
+    else:
+        lines += [f"      <glob>{engine_dir}/fonts/windows/{f}</glob>" for f in reject]
     lines += ["    </rejectfont>", "  </selectfont>", "</fontconfig>", ""]
     return "\n".join(lines)

@@ -2,10 +2,25 @@
 
 ## Unreleased
 
-- **64-bit ARM:** Firefox, Tor Browser and LibreWolf are downloaded for the
-  machine's architecture (x86-64 or aarch64); the browser image is built and
-  tested on ARM in CI as well. Camoufox is not yet: its project renamed
-  itself (Camoucat) and needs its own look first.
+- **Camoucat:** Camoufox renamed itself Camoucat (159.0-beta.45, 13 December
+  2026), and Kiwi Fox found no new release since. It now fetches and runs
+  Camoucat builds as its Camoufox engine; the Camoufox engines you have keep
+  working. A download is checked against GitHub's checksum before it is
+  unpacked.
+- **No profile starts without its fingerprint:** an engine is installed and
+  started only if Kiwi Fox can tell it reads the fingerprint (the release
+  declares a launch interface Kiwi Fox speaks, and the engine reads
+  `CAMOU_CONFIG`). Otherwise the launch says why and starts nothing;
+  `kiwi-fox engine list` shows such an engine as refused.
+- Camoucat 159 no longer loads its bundled fonts by itself; Kiwi Fox names the
+  Windows font folders for it, so a profile keeps its fonts.
+- Camoucat 159's files are packed in a layout Kiwi Fox cannot edit. The tweaks
+  are skipped (it no longer needs them), and so is DuckDuckGo as the default
+  search: choose the search engine in the browser's settings.
+- **64-bit ARM:** Firefox, Tor Browser, LibreWolf and Camoucat are downloaded
+  for the machine's architecture (x86-64 or aarch64); the browser image is
+  built and tested on ARM in CI as well. Camoucat on ARM is not yet tested on
+  an ARM machine.
 
 - The empty window also names the free plugins not installed (kiwi-proxy 0.31+):
   `kiwi install kiwi-plugin-vpn` for Riseup VPN, `kiwi install kiwi-plugin-tor`

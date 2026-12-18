@@ -91,7 +91,7 @@ no automation and is made for interactive browsing only.
 
 GPL-3.0-or-later; see [LICENSE](LICENSE).
 
-The engines ([Camoufox](https://github.com/daijro/camoufox) under MPL-2.0,
+The engines ([Camoufox, now Camoucat](https://github.com/daijro/camoucat) under MPL-2.0,
 Mozilla's Firefox, LibreWolf and the Tor Project's Tor Browser) are downloaded
 to your machine and never redistributed here. Three small pieces derived from MPL-2.0
 sources are included and stay under that license:

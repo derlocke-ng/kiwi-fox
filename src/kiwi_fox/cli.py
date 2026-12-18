@@ -639,12 +639,16 @@ def cmd_engine(a: argparse.Namespace) -> int:
     if a.engine_cmd == "default-search":
         for v in engine_fetch.installed():
             path = engine_fetch.target_dir(v)
-            if a.list:
-                _p(f"camoufox {v} engines: {', '.join(engine_fetch.search_engine_ids(path))}")
-                continue
             try:
+                if a.list:
+                    ids = engine_fetch.search_engine_ids(path)
+                    _p(f"camoufox {v} engines: {', '.join(ids)}")
+                    continue
                 changed = engine_fetch.set_default_search(path, a.identifier)
             except engine_fetch.RepairError as exc:
+                if a.list:
+                    _p(f"camoufox {v}: {exc}")
+                    continue
                 return _fail(str(exc))
             now = engine_fetch.current_default_search(path)
             _p(f"camoufox {v}: default search is {now}" + ("" if changed else " (unchanged)"))
@@ -809,12 +813,15 @@ def cmd_engine(a: argparse.Namespace) -> int:
         any_found = False
         for v in engine_fetch.installed():
             any_found = True
-            state = (
-                "search disabled (run `kiwi-fox engine repair`)"
-                if engine_fetch.search_is_disabled(engine_fetch.target_dir(v))
-                else "search ok"
-            )
-            _p(f"camoufox   {v}  {paths.engines_dir() / f'camoufox-{v}'}  [{state}]")
+            d = engine_fetch.target_dir(v)
+            if problem := engine_fetch.config_problem(d):
+                state = f"refused: {problem}"
+            elif engine_fetch.search_is_disabled(d):
+                state = "search disabled (run `kiwi-fox engine repair`)"
+            else:
+                state = "search ok"
+            build = engine_fetch.version_of(d) or "?"
+            _p(f"camoufox   {v}  {d}  {engine_fetch.binary(d)} {build}  [{state}]")
         for v in firefox_fetch.installed():
             any_found = True
             _p(f"firefox    {v}  {firefox_fetch.target_dir(v)}  [signature verified]")

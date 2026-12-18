@@ -35,14 +35,28 @@ opens the list of its versions with Install and Remove.
 
 ## Camoufox
 
-[Camoufox](https://github.com/daijro/camoufox) is a Firefox build that can
+[Camoufox](https://github.com/daijro/camoucat) is a Firefox build that can
 report spoofed values to a page. A Camoufox profile uses this to claim a
 Windows 11 machine; [The Camoufox identity](camoufox.md) describes what it
 claims and how you change it.
 
-kiwi-fox downloads Camoufox from the project's releases on GitHub.
-**Known gap:** kiwi-fox does not check a signature or checksum for this
-download.
+In December 2026 the project renamed itself Camoucat. Its releases from
+159.0-beta.45 on are called Camoucat, and their browser program is `camoucat`
+instead of `camoufox`. kiwi-fox installs and runs both as its Camoufox
+engine; an engine you installed before the rename keeps working.
+
+kiwi-fox downloads the engine from the project's releases on GitHub and
+compares the download with the SHA-256 checksum GitHub lists for it. A
+download that does not match is deleted. **Known gap:** kiwi-fox checks no
+signature for this download, only the checksum.
+
+A Camoufox profile never starts without its fingerprint. kiwi-fox installs and
+starts an engine only if it can tell that the engine reads the fingerprint:
+the release must declare a launch interface that kiwi-fox knows (the
+`interface` field of the release's `manifest.json`), and the engine must read
+the `CAMOU_CONFIG` variables that carry the fingerprint. If either is not the
+case, the launch stops with the reason, and `kiwi-fox engine list` shows the
+engine as refused.
 
 After a download, kiwi-fox adjusts the build so that it behaves like stock
 Firefox. It reverts these changes of Camoufox's and keeps a backup of every
@@ -56,7 +70,14 @@ file it edits:
 | `policies` | DuckDuckGo as a search engine, and hardware acceleration. |
 | `urlbar-tips` | The address bar's tips. |
 
-It also sets DuckDuckGo as the default search and adds Firefox's GPU probe
+Camoucat 159 no longer contains the changes that these tweaks revert, so there
+is nothing to restore. **Known gap:** it packs its files in a layout that
+kiwi-fox cannot edit, so kiwi-fox reports the tweaks as skipped, and it cannot
+set DuckDuckGo as the default search. You can choose the search engine in the
+browser's settings.
+
+For the other builds it also sets DuckDuckGo as the default search. It adds
+Firefox's GPU probe
 helpers from Mozilla's servers, which the
 [hardware rendering check](install.md#hardware-rendering) uses. These commands show or
 change that state:
