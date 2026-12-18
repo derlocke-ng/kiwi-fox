@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.21.0
 
 - **Camoucat:** Camoufox renamed itself Camoucat (159.0-beta.45, 13 December
   2026), and Kiwi Fox found no new release since. It now fetches and runs
