@@ -183,8 +183,16 @@ class Window(Adw.ApplicationWindow):
         self.free_button.connect("clicked", self._on_free)
         self.free_row = Gtk.Box(spacing=6, halign=Gtk.Align.CENTER, visible=False)
         self.free_row.append(self.free_button)
+        # The free plugins not installed here, named: someone new learns where
+        # a free exit comes from.
+        self.free_hint = Gtk.Label(
+            wrap=True, max_width_chars=48, justify=Gtk.Justification.CENTER, visible=False
+        )
+        self.free_hint.add_css_class("dim-label")
+        self.free_hint.set_selectable(True)
         self._free_offer = None
         buttons.append(self.free_row)
+        buttons.append(self.free_hint)
         if snapshot_ui is not None:
             from_folder = Gtk.Button(label="Use a snapshot folder", halign=Gtk.Align.CENTER)
             from_folder.add_css_class("pill")
@@ -259,7 +267,15 @@ class Window(Adw.ApplicationWindow):
             return
 
         def found(offer) -> None:
-            if offer is None or self._closed:
+            if self._closed:
+                return
+            more = getattr(free, "hint", lambda: None)()
+            if more:
+                self.free_hint.set_label(
+                    more.replace("; ", "\n").replace("Free exits: ", "Free exits:\n")
+                )
+                self.free_hint.set_visible(True)
+            if offer is None:
                 return
             self._free_offer = offer
             self.free_button.set_label(f"Add a Free Exit ({offer.label.replace(' (free)', '')})")

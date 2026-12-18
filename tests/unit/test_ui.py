@@ -986,11 +986,15 @@ def test_with_no_exit_the_window_offers_a_free_one(monkeypatch):
     monkeypatch.setattr(exits, "list_exits", lambda: [])
     monkeypatch.setattr(free, "suggestion", lambda: offer)
     monkeypatch.setattr(
+        free, "hint", lambda: "Free exits: kiwi install kiwi-plugin-tor (Tor)", raising=False
+    )
+    monkeypatch.setattr(
         free, "add", lambda o: added.append(o) or types.SimpleNamespace(name="Riseup VPN")
     )
     win = Window()
     _pump_until(lambda: win.free_row.get_visible())
     assert win.free_button.get_label() == "Add a Free Exit (Riseup VPN)"
+    assert "kiwi-plugin-tor" in win.free_hint.get_label() and win.free_hint.get_visible()
     win.free_button.emit("clicked")
     _pump_until(lambda: added and not win.free_row.get_visible())
     assert added == [offer]

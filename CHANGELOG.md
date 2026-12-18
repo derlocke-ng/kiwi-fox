@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+- The empty window also names the free plugins not installed (kiwi-proxy 0.31+):
+  `kiwi install kiwi-plugin-vpn` for Riseup VPN, `kiwi install kiwi-plugin-tor`
+  for Tor.
+
 ## 0.19.0
 
 - **With no exit yet, the empty window offers Add a Free Exit** (kiwi-proxy
