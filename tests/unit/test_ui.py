@@ -976,7 +976,8 @@ def test_a_maintenance_job_closes_preferences_and_runs_the_windows_action():
 
 
 def test_with_no_exit_the_window_offers_a_free_one(monkeypatch):
-    from kiwi_proxy import exits, free
+    free = pytest.importorskip("kiwi_proxy.free", reason="kiwi-proxy before 0.30 offers none")
+    from kiwi_proxy import exits
 
     from kiwi_fox.ui.window import Window
 
