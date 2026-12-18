@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.20.0
 
 - **64-bit ARM:** Firefox, Tor Browser and LibreWolf are downloaded for the
   machine's architecture (x86-64 or aarch64); the browser image is built and
