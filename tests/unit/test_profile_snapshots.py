@@ -330,3 +330,56 @@ def test_a_snapshot_tar_is_plain_for_hand_opening(tmp_path, monkeypatch, fp):
     names = archive_names(meta)
     assert all(n.startswith("profile/") for n in names)
     assert tarfile is not None
+
+
+def _changed_profile(tmp_path, monkeypatch, fp):
+    device(tmp_path, monkeypatch, "lime")
+    fox.snap.setup(tmp_path / "shared", PASS)
+    p, _ex = make_profile(fp)
+    meta = fox.take(p)
+    (paths.profile_dir(p.id) / "browser-data" / "places.sqlite").write_text("newer history")
+    fox.started(p)
+    return p, meta
+
+
+@pytest.mark.parametrize("failing", [1, 2, 3, 4])
+def test_a_restore_that_fails_midway_loses_nothing(tmp_path, monkeypatch, fp, failing):
+    """Each rename of the exchange fails once; the profile, its history and its
+    downloads are then what they were."""
+    p, meta = _changed_profile(tmp_path, monkeypatch, fp)
+    folder = paths.profile_dir(p.id)
+    (folder / "browser-data" / "Downloads").mkdir(exist_ok=True)
+    (folder / "browser-data" / "Downloads" / "saved.pdf").write_text("saved")
+    real, calls = fox.os.rename, []
+
+    def rename(src, dst, *a, **k):
+        if str(folder) in str(src) or str(folder) in str(dst) or ".restore-" in str(src):
+            calls.append((str(src), str(dst)))
+            if len(calls) == failing:
+                raise OSError("no space left on device (injected)")
+        return real(src, dst, *a, **k)
+
+    monkeypatch.setattr(fox.os, "rename", rename)
+    try:
+        fox.restore(p.id, meta.id)
+        failed = False
+    except OSError:
+        failed = True
+    monkeypatch.setattr(fox.os, "rename", real)
+    assert failed, "the failure is said, not swallowed"
+    assert (folder / "downloads" / "file.zip").read_text() == "downloaded"
+    assert (folder / "browser-data" / "Downloads" / "saved.pdf").read_text() == "saved"
+    assert (folder / "browser-data" / "places.sqlite").read_text() == "newer history"
+    assert store.load(p.id).name == "work"
+
+
+def test_a_restore_keeps_files_saved_in_the_browsers_home(tmp_path, monkeypatch, fp):
+    """~/Downloads inside the container is in no snapshot, so a restore must not
+    take it away."""
+    p, meta = _changed_profile(tmp_path, monkeypatch, fp)
+    saved = paths.profile_dir(p.id) / "browser-data" / "Downloads" / "saved.pdf"
+    saved.parent.mkdir(exist_ok=True)
+    saved.write_text("saved")
+    fox.restore(p.id, meta.id)
+    assert saved.read_text() == "saved"
+    assert not list(paths.profiles_dir().glob(".*.old-*"))

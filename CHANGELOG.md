@@ -1,5 +1,13 @@
 # Changelog
 
+## Unreleased
+
+- **Restoring a profile can no longer lose downloads.** If it failed halfway, the
+  downloads folder was deleted. It now moves last, and everything goes back to
+  where it was when a step fails.
+- A restore keeps the files in the browser's own `~/Downloads` too. They are in
+  no snapshot, and were deleted with the old copy.
+
 ## 0.21.0
 
 - **Camoucat:** Camoufox renamed itself Camoucat (159.0-beta.45, 13 December

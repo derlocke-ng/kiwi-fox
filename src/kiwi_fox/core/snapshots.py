@@ -54,6 +54,9 @@ NEEDS = "snapshots need kiwi-proxy 0.8.1 or later (kiwi update kiwi-proxy)"
 
 # Top-level entries of the profile folder that stay on this device.
 SKIP_TOP = ("downloads", "retired")
+# The user's files among what stays out of snapshots: a restore keeps this device's.
+# browser-data is the home folder inside the container, so its Downloads is ~/Downloads.
+LOCAL = ("downloads", "browser-data/Downloads")
 # Top-level entries of browser-data the browser rebuilds or fetches again, plus
 # what only makes sense on the device it was written on.
 SKIP_BROWSER = (
@@ -266,11 +269,46 @@ def missing_exit(meta) -> str | None:
     return None
 
 
+def _exchange(incoming: Path, target: Path) -> None:
+    """Put `incoming` in the place of the profile folder `target`, which keeps its
+    LOCAL files. A step that fails undoes the ones before it. The local files move
+    last, from the old folder straight to the new one: they are in no snapshot, so
+    they must never be in the staging folder, which is deleted whatever happens.
+    The old folder is deleted only once everything is in place."""
+    old = target.with_name(f".{target.name}.old-{os.urandom(4).hex()}")
+    done: list[tuple[Path, Path]] = []
+
+    def move(src: Path, dst: Path) -> None:
+        os.rename(src, dst)
+        done.append((src, dst))
+
+    try:
+        if target.exists():
+            move(target, old)
+        move(incoming, target)
+        for relative in LOCAL:
+            if (old / relative).is_dir():
+                (target / relative).parent.mkdir(parents=True, exist_ok=True)
+                move(old / relative, target / relative)
+        (target / "downloads").mkdir(exist_ok=True)
+    except BaseException as exc:
+        try:
+            for src, dst in reversed(done):
+                os.rename(dst, src)
+        except OSError as again:
+            raise RestoreError(
+                f"the restore failed ({exc}) and could not be undone ({again}); "
+                f"nothing was deleted: the profile's files are in {old} and {target}"
+            ) from exc
+        raise
+    shutil.rmtree(old, ignore_errors=True)
+
+
 def restore(profile_id: str, sid: str) -> Profile:
     """Put snapshot `sid` of a profile in place. Refused while the profile runs,
     and when its exit is not on this device (Kiwi Proxy restores exits, Kiwi Fox
     does not). This device's copy, when it has changes no snapshot holds, is kept
-    as a snapshot first. The downloads folder stays as it is."""
+    as a snapshot first. The downloads stay as they are."""
     _require()
     metas = snap.history(KIND, profile_id)
     meta = next((m for m in metas if m.id == sid or m.id.startswith(sid)), None)
@@ -296,21 +334,7 @@ def restore(profile_id: str, sid: str) -> Profile:
         incoming = staging / "profile"
         if not (incoming / "profile.json").is_file():
             raise RestoreError("the snapshot holds no profile")
-        downloads = target / "downloads"
-        if downloads.is_dir():
-            os.rename(downloads, incoming / "downloads")
-        else:
-            (incoming / "downloads").mkdir(exist_ok=True)
-        old = target.with_name(f".{target.name}.old-{os.urandom(4).hex()}")
-        if target.exists():
-            os.rename(target, old)
-        try:
-            os.rename(incoming, target)
-        except OSError:
-            if old.exists():
-                os.rename(old, target)
-            raise
-        shutil.rmtree(old, ignore_errors=True)
+        _exchange(incoming, target)
 
     keep = (lambda: take(store.load(profile_id), aside=True)) if here else None
     paths.profiles_dir().mkdir(parents=True, exist_ok=True)

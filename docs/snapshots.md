@@ -73,6 +73,8 @@ kiwi-fox snapshot forget shop --yes       # delete every snapshot of it from the
 - A restore first keeps what was on this device as a snapshot, unless the
   folder already has that state, so a restore can be undone. Replacing a profile that is here asks first; `--yes` skips the
   question.
+- Your downloads stay as they are: the profile's downloads folder, and
+  `~/Downloads` inside the browser. They are in no snapshot.
 - **Its exit comes from kiwi-proxy.** A restored profile whose exit is not on
   this device tells you to restore that exit in Kiwi Proxy first. kiwi-fox
   never creates or restores exits.
