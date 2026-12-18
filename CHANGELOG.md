@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased
+
+- **The browser image is based on Fedora 45**, both its stages. Fedora 43
+  reached its end of life on 2 December 2026.
+
 ## 0.18.0
 
 - **A notice under the header when the snapshot folder holds newer copies**

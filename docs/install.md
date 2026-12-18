@@ -25,7 +25,7 @@ kiwi-proxy's snapshots need. Everything else works without them.
 ## Supported systems
 
 kiwi-fox belongs to the Kiwi desktop, a Fedora Atomic workstation. The browser
-image is based on Fedora 43. These are the tests that run automatically:
+image is based on Fedora 45. These are the tests that run automatically:
 
 | What is tested | Where |
 |---|---|
@@ -94,7 +94,7 @@ is not part of the install because it downloads a lot. It is safe to run again
 at any time.
 
 1. It builds the browser image, `kiwi-fox/browser:latest`, from
-   `containers/browser/Containerfile`. The image is based on Fedora 43.
+   `containers/browser/Containerfile`. The image is based on Fedora 45.
 2. It downloads the newest Camoufox release from the
    [Camoufox releases on GitHub](https://github.com/daijro/camoufox/releases),
    if no version is installed yet. The download of Camoufox 158.0.1 is about

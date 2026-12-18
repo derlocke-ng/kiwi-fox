@@ -7,7 +7,7 @@
 # them, so lift just those two binaries. They are built for a different Firefox
 # version, so treat them as best-effort: `kiwi-fox engine helpers` installs them
 # and `--no-helpers` skips them if they misbehave.
-FROM registry.fedoraproject.org/fedora:43 AS glhelpers
+FROM registry.fedoraproject.org/fedora:45 AS glhelpers
 # Copy whichever helpers this Firefox ships: 156 merged glxtest+vaapitest into a
 # single `gfxtest`, so the names depend on the version. Fails loudly if none are
 # found — an earlier version put `|| true` on the whole && chain and produced an
@@ -21,7 +21,7 @@ RUN dnf install -y --setopt=install_weak_deps=False firefox \
  && test -n "$(ls -A /usr/libexec/kf/)" \
  && rpm -q firefox > /usr/libexec/kf/.firefox-version
 
-FROM registry.fedoraproject.org/fedora:43
+FROM registry.fedoraproject.org/fedora:45
 
 # GTK3 runtime, Wayland, and the software GL stack. WebGL must work: a browser
 # with WebGL unavailable is a louder tell than software rendering is.
