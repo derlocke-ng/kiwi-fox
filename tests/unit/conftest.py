@@ -76,8 +76,10 @@ def fake_proxy(monkeypatch):
         rec.plans.append(SimpleNamespace(exit=ex, password=password, measure=measure))
         return rec.plan
 
-    def up(ex, *, password=None, labels=None, measure=True, **_k):
-        rec.ups.append(SimpleNamespace(exit=ex, password=password, labels=labels, measure=measure))
+    def up(ex, *, password=None, labels=None, measure=True, reuse=None, **_k):
+        rec.ups.append(
+            SimpleNamespace(exit=ex, password=password, labels=labels, measure=measure, reuse=reuse)
+        )
         return gateway.Gateway(
             exit_id=ex.id,
             name=paths.gateway_name(ex.id),

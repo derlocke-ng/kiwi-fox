@@ -690,6 +690,9 @@ def snapshot_device(monkeypatch, tmp_path):
     monkeypatch.setattr(crypt, "_gpg_home", lambda: contextlib.nullcontext(home))
     running: set[str] = set()
     monkeypatch.setattr(launch, "running", lambda p: p.id in running)
+    monkeypatch.setattr(
+        launch, "states", lambda ps: {p.id: (p.id in running, p.id in running) for p in ps}
+    )
     monkeypatch.setattr(podman, "available", lambda: False)
 
     def device(name):
@@ -814,7 +817,8 @@ def test_a_browser_that_ended_gets_its_snapshot(snapshot_device, tmp_path):
     _pump_until(lambda: len(fox.snap.history("profile", p.id)) == 1)  # the catch-up
     snapshot_device.running.add(p.id)
     fox.started(p)
-    win._tick()
+    win._tick()  # reads on a worker; the main loop shows it
+    _pump_until(lambda: not win._reading and p.id in win._was_running)
     snapshot_device.running.discard(p.id)  # the user closed the browser
     win._tick()
     _pump_until(lambda: len(fox.snap.history("profile", p.id)) == 2)

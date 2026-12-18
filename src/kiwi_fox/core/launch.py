@@ -390,7 +390,9 @@ def plan(profile: Profile) -> gateway.EndpointPlan:
         raise _network_error(exc, profile) from exc
 
 
-def up(profile: Profile, *, measure: bool = False) -> gateway.Gateway:
+def up(
+    profile: Profile, *, measure: bool = False, pre: gateway.EndpointPlan | None = None
+) -> gateway.Gateway:
     """Bring the exit's gateway up, or join the one already running: another
     profile on the same exit, a pentest tool, a `kiwi-proxy up` of it all share
     the namespace. The exit's password is kiwi-proxy's to look up.
@@ -401,8 +403,14 @@ def up(profile: Profile, *, measure: bool = False) -> gateway.Gateway:
     ex = exit_of(profile)
     if ex is None:
         raise LaunchError(f"{profile.name} has no proxy; there is no gateway to bring up")
+    kw = {}
+    if pre is not None and hasattr(gateway, "plan_still_good"):  # kiwi-proxy 0.30+
+        # The launch's own pre-flight plan, moments old: kiwi-proxy uses it when
+        # the exit and its provider are still as planned, instead of starting the
+        # provider and checking the exit a second time.
+        kw["reuse"] = pre
     try:
-        return gateway.up(ex, labels=gateway_labels(), measure=measure)
+        return gateway.up(ex, labels=gateway_labels(), measure=measure, **kw)
     except _NETWORK_ERRORS as exc:
         raise _network_error(exc, profile) from exc
 
@@ -559,7 +567,7 @@ def launch(
 
     gateway_name = resolv = None
     if profile.exit:
-        gw = up(profile)
+        gw = up(profile, pre=pre)
         gateway_name, resolv = gw.name, gw.resolv_conf
         notes += [n for n in gw.notes if n not in notes]
         if info is None:
@@ -609,6 +617,26 @@ def gateway_of(profile: Profile) -> str | None:
 
 def container_running(profile: Profile) -> bool:
     return podman.is_running(paths.browser_name(profile.id))
+
+
+def states(profiles) -> dict[str, tuple[bool, bool]]:
+    """(container running, browser open) for every profile, from one podman
+    query instead of two or three a profile: what the window's refresh shows.
+    podman failing raises, so a refresh that could not look keeps what it
+    showed instead of showing everything stopped."""
+    names = getattr(podman, "running_names", None)  # kiwi-proxy 0.30+
+    out: dict[str, tuple[bool, bool]] = {}
+    if names is None:
+        for p in profiles:
+            c = container_running(p)
+            out[p.id] = (c, c and running(p))
+        return out
+    up = names(f"{paths.PREFIX}-br-")
+    for p in profiles:
+        c = paths.browser_name(p.id) in up
+        state, _ = browser_state(p) if c else ("", "")
+        out[p.id] = (c, c and (state != "closed" if state else True))
+    return out
 
 
 def supervised(profile: Profile) -> bool:

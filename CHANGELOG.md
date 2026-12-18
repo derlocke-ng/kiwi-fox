@@ -2,6 +2,15 @@
 
 ## Unreleased
 
+- **The window reads in the background:** each refresh reads the profiles
+  once and asks podman once which containers run (it was two or three podman
+  commands per profile, on the main loop, every 4 seconds). If podman doesn't
+  answer, the window keeps showing what it showed.
+- Healing a dead tunnel runs one at a time, and waits longer between tries
+  while it keeps finding something.
+- A launch hands its pre-flight plan to kiwi-proxy (0.30+), which uses it
+  instead of starting the provider and checking the exit again.
+
 - **Profile records and settings are private and written whole:** 0600 files
   (0700 for folders Kiwi Fox creates), a unique temporary file beside each,
   then one rename. Folders you already have keep their mode.

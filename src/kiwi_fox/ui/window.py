@@ -19,6 +19,30 @@ from ..core import snapshots as profile_snapshots  # noqa: E402
 from ..core.engines import TITLES, installed_versions  # noqa: E402
 from ..core.store import grouped_by_tag  # noqa: E402
 from . import worker  # noqa: E402
+
+try:
+    from kiwi_proxy.pacing import Backoff  # noqa: E402
+except ImportError:  # kiwi-proxy before 0.30: one heal at a time, a minute apart
+
+    class Backoff:  # type: ignore[no-redef]
+        def __init__(self) -> None:
+            import time
+
+            self._clock, self.busy, self._next = time.monotonic, False, 0.0
+
+        def start(self) -> bool:
+            if self.busy or self._clock() < self._next:
+                return False
+            self.busy = True
+            return True
+
+        def finished(self) -> None:
+            self.busy, self._next = False, self._clock() + 60
+
+        def settle(self, *, pause: float = 0.0) -> None:
+            self._next = self._clock() + pause
+
+
 from .dialogs import (  # noqa: E402
     NewProfileDialog,
     ProfileDetails,
@@ -97,6 +121,10 @@ class Window(Adw.ApplicationWindow):
         self._ticks = 0
         self._was_running: set[str] = set()
         self._silent: set[str] = set()  # profiles whose VPN is not answering
+        self._row_states: dict[str, tuple[bool, bool]] = {}  # from the tick's inventory
+        self._reading = False  # one tick's read at a time
+        self._closed = False
+        self._heal = Backoff()
 
         self.toasts = Adw.ToastOverlay()
         header = Adw.HeaderBar()
@@ -212,6 +240,7 @@ class Window(Adw.ApplicationWindow):
     # ------------------------------------------------------------------ list
 
     def _on_close_request(self, *_args) -> bool:
+        self._closed = True  # reads still running answer into nothing
         remember_geometry(self)
         return False  # and close
 
@@ -219,29 +248,61 @@ class Window(Adw.ApplicationWindow):
         self._ticks += 1
         if self._ticks % SNAPSHOT_TICKS == 0:
             self._poll_snapshots()
-        self.refresh(rebuild=False)
-        running = {p.id for p in store.list_profiles() if launch.running(p)}
-        ended = self._was_running - running - self._busy
-        self._was_running = running
-        for profile in store.list_profiles():
-            if profile.id in ended:
-                self._after_stop(profile)  # its browser was closed: snapshot what ran
-        if running:
-            # An exit whose tunnel node died comes back on its own (kiwi-proxy's
-            # heal), off the main loop; the next tick shows it.
-            worker.run(launch.heal_exits, lambda _healed: None, lambda _exc: None)
-        mine = [p for p in store.list_profiles() if p.id in running]
-        worker.run(lambda: launch.silent_exits(mine), self._on_silent, lambda _exc: None)
+        if not self._reading:
+            # Everything the tick shows is read once, off the main loop: the
+            # profiles, the problems, which containers and browsers run (one
+            # podman query) and which VPNs are silent.
+            self._reading = True
+            worker.run(self._read_tick, self._show_tick, self._tick_failed)
         return True
 
-    def _on_silent(self, silent: set[str]) -> None:
-        if silent != self._silent:
-            self._silent = silent
-            self.refresh(rebuild=False)
-
-    def refresh(self, rebuild: bool = True) -> None:
+    @staticmethod
+    def _read_tick():
         profiles = store.list_profiles()
         review = store.problems()
+        states = launch.states(profiles)
+        open_ = [p for p in profiles if states[p.id][1]]
+        return profiles, review, states, launch.silent_exits(open_)
+
+    def _tick_failed(self, _exc: Exception) -> None:
+        self._reading = False  # podman did not answer: keep showing what was shown
+
+    def _show_tick(self, result) -> None:
+        self._reading = False
+        if self._closed:
+            return
+        profiles, review, states, silent = result
+        self._silent = silent
+        running = {i for i, (_c, browser) in states.items() if browser}
+        ended = self._was_running - running - self._busy
+        self._was_running = running
+        for profile in profiles:
+            if profile.id in ended:
+                self._after_stop(profile)  # its browser was closed: snapshot what ran
+        self.refresh(rebuild=False, profiles=profiles, review=review, states=states)
+        if running and self._heal.start():
+            # An exit whose tunnel node died comes back on its own (kiwi-proxy's
+            # heal), off the main loop. One heal at a time; while heals keep
+            # finding something, the next waits longer; with nothing to heal it
+            # looks again every 20 s.
+            def healed(names) -> None:
+                if names:
+                    self._heal.finished()
+                else:
+                    self._heal.busy = False
+                    self._heal.settle(pause=20)
+
+            def heal_failed(_exc: Exception) -> None:
+                self._heal.finished()
+
+            worker.run(launch.heal_exits, healed, heal_failed)
+
+    def refresh(self, rebuild: bool = True, *, profiles=None, review=None, states=None) -> None:
+        """Rebuild or update the list. The tick hands in what it read off the
+        main loop; any other caller reads here, and rows ask podman themselves."""
+        profiles = store.list_profiles() if profiles is None else profiles
+        review = store.problems() if review is None else review
+        self._row_states = states or {}
         self.stack.set_visible_child_name("list" if profiles or self._away or review else "empty")
         if rebuild:
             for group in self._groups.values():
@@ -379,8 +440,11 @@ class Window(Adw.ApplicationWindow):
                 mark.set_from_file(shown)
             else:
                 mark.set_from_icon_name(shown)
-        container = launch.container_running(profile)
-        browser = container and launch.running(profile)
+        if profile.id in self._row_states:
+            container, browser = self._row_states[profile.id]
+        else:
+            container = launch.container_running(profile)
+            browser = container and launch.running(profile)
         exit_bits = []
         if seen := store.seen_exit(profile):
             exit_bits.append(seen.country or "?")

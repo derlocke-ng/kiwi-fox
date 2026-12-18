@@ -96,3 +96,17 @@ def test_firefox_browser_data_mount_is_present(podman_stub, monkeypatch, tmp_pat
     mounts = {dst for _s, dst, _o in br.volumes}
     assert "/opt/firefox" in mounts
     assert "/profile" in mounts
+
+
+def test_the_launch_hands_its_plan_to_kiwi_proxy(podman_stub, monkeypatch, tmp_path):
+    """D2: the pre-flight plan goes to gateway.up, which uses it when it still
+    holds, instead of planning (provider start, reachability) a second time."""
+    monkeypatch.setattr(firefox_fetch, "target_dir", lambda v: tmp_path / f"firefox-{v}")
+    eng = tmp_path / "firefox-159.0"
+    eng.mkdir(parents=True)
+    (eng / "firefox").write_text("#!/bin/sh\n")
+    (eng / "firefox").chmod(0o755)
+    p = store.create("plain", _exit(), None, engine="firefox", engine_version="159.0")
+    launch.launch(p)
+    assert len(podman_stub.plans) == 1
+    assert podman_stub.ups[-1].reuse is podman_stub.plan
