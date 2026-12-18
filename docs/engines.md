@@ -53,9 +53,9 @@ signature for this download, only the checksum.
 A Camoufox profile never starts without its fingerprint. kiwi-fox installs and
 starts an engine only if it can tell that the engine reads the fingerprint:
 the release must declare a launch interface that kiwi-fox knows (the
-`interface` field of the release's `manifest.json`), and the engine must read
-the `CAMOU_CONFIG` variables that carry the fingerprint. If either is not the
-case, the launch stops with the reason, and `kiwi-fox engine list` shows the
+`interface` field of the release's `manifest.json`), the engine must read the
+`CAMOU_CONFIG` variables that carry the fingerprint, and kiwi-fox must find the
+engine's Windows fonts. If one of these is not the case, the launch stops with the reason, and `kiwi-fox engine list` shows the
 engine as refused.
 
 After a download, kiwi-fox adjusts the build so that it behaves like stock

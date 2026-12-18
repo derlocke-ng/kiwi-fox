@@ -221,7 +221,9 @@ def config_problem(engine_dir: Path) -> str | None:
 
     A Camoufox profile never starts without its fingerprint. So the engine must
     be one Kiwi Fox can tell takes it: a launcher it knows, a launch interface
-    it speaks (the release's manifest.json), and code that reads CAMOU_CONFIG.
+    it speaks (the release's manifest.json), code that reads CAMOU_CONFIG, and
+    Windows fonts Kiwi Fox can point it to (Camoucat 159 shows a page none of the
+    profile's fonts when nothing names their folders).
     Anything it cannot tell is refused, not guessed.
     """
     name = binary(engine_dir)
@@ -236,6 +238,15 @@ def config_problem(engine_dir: Path) -> str | None:
         return (
             f"the engine in {engine_dir} does not read CAMOU_CONFIG, where Kiwi Fox puts "
             "the fingerprint; it would start unspoofed, so Kiwi Fox will not run it"
+        )
+    if not (
+        activates_bundled_fonts(engine_dir)
+        or font_groups(engine_dir)
+        or (engine_dir / "fonts" / "windows").is_dir()
+    ):
+        return (
+            f"Kiwi Fox cannot find the Windows fonts of the engine in {engine_dir}; a page "
+            "would see none of the profile's fonts, so Kiwi Fox will not run it"
         )
     return None
 

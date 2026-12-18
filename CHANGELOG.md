@@ -9,8 +9,8 @@
   unpacked.
 - **No profile starts without its fingerprint:** an engine is installed and
   started only if Kiwi Fox can tell it reads the fingerprint (the release
-  declares a launch interface Kiwi Fox speaks, and the engine reads
-  `CAMOU_CONFIG`). Otherwise the launch says why and starts nothing;
+  declares a launch interface Kiwi Fox speaks, the engine reads
+  `CAMOU_CONFIG`, and its Windows fonts are found). Otherwise the launch says why and starts nothing;
   `kiwi-fox engine list` shows such an engine as refused.
 - Camoucat 159 no longer loads its bundled fonts by itself; Kiwi Fox names the
   Windows font folders for it, so a profile keeps its fonts.

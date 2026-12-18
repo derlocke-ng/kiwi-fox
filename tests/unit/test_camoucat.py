@@ -32,6 +32,8 @@ def _engine(d, *, name="camoucat", libxul=LIBXUL_OK, manifest=None):
         (d / f).write_text("#!/bin/sh\n")
         (d / f).chmod(0o755)
     (d / "libxul.so").write_bytes(libxul)
+    (d / "fonts" / "W").mkdir(parents=True, exist_ok=True)
+    (d / "fonts" / "groups.json").write_text(json.dumps({"readBy": {"win": ["W"]}}))
     if manifest is not None:
         (d / cf.MANIFEST).write_text(json.dumps(manifest))
     return d
@@ -130,6 +132,19 @@ def test_no_libxul_is_refused_too(tmp_path):
     assert "does not read CAMOU_CONFIG" in cf.config_problem(d)
 
 
+def test_an_engine_whose_windows_fonts_cannot_be_named_is_refused(tmp_path):
+    # Measured on Camoucat 159: with no folder named, a page sees 0 of 36 fonts.
+    d = _engine(tmp_path / "e", manifest={"interface": 1})
+    (d / "fonts" / "groups.json").write_text("{}")
+    assert "cannot find the Windows fonts" in cf.config_problem(d)
+    # an engine that registers its own fonts, or one with the old layout, is fine
+    (d / "camoufox.cfg").write_text('defaultPref("gfx.bundled-fonts.activate", 1);')
+    assert cf.config_problem(d) is None
+    (d / "camoufox.cfg").unlink()
+    (d / "fonts" / "windows").mkdir()
+    assert cf.config_problem(d) is None
+
+
 # ---------------------------------------------------------------------- fetch
 def _zip(name="camoucat", libxul=LIBXUL_OK) -> bytes:
     buf = io.BytesIO()
@@ -140,6 +155,8 @@ def _zip(name="camoucat", libxul=LIBXUL_OK) -> bytes:
             z.writestr(info, "#!/bin/sh\n")
         z.writestr("libxul.so", libxul)
         z.writestr("properties.json", "[]")
+        z.writestr("fonts/groups.json", json.dumps({"readBy": {"win": ["W"]}}))
+        z.writestr("fonts/W/145__segoeui.ttf", "")
     return buf.getvalue()
 
 
@@ -266,7 +283,7 @@ def _font_bundle(d, *, activates):
         "M": [],
     }
     for g, files in groups.items():
-        (d / "fonts" / g).mkdir(parents=True)
+        (d / "fonts" / g).mkdir(parents=True, exist_ok=True)
         for f in files:
             (d / "fonts" / g / f).write_bytes(b"")
     (d / "fonts" / "groups.json").write_text(
