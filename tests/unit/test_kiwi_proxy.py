@@ -241,6 +241,22 @@ def test_a_gateway_error_is_a_launch_error(fake_proxy, firefox_installed, monkey
         launch.launch(_firefox(exit_id=_exit().id))
 
 
+def test_a_gateway_that_does_not_get_ready_starts_no_browser(
+    fake_proxy, firefox_installed, monkeypatch
+):
+    """kiwi-proxy 0.30 raises when the gateway is not ready (here: its resolver
+    did not answer) instead of returning it with a note: no browser is started
+    into a gateway that is not working."""
+
+    def not_ready(ex, **_k):
+        raise gateway.GatewayError("exit 'work': its resolver did not answer: names do not resolve")
+
+    monkeypatch.setattr(gateway, "up", not_ready)
+    with pytest.raises(launch.LaunchError, match="resolver did not answer"):
+        launch.launch(_firefox(exit_id=_exit().id))
+    assert fake_proxy.started == []
+
+
 def test_a_module_left_in_kiwi_fox_s_old_directory_is_pointed_out(fake_proxy, monkeypatch):
     old = paths.data_dir() / "modules" / "tor"
     old.mkdir(parents=True)

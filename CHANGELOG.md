@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- With kiwi-proxy 0.30, no browser is started into a gateway that is not
+  ready: the start says why (its resolver did not answer, say).
 - **Profiles that do not read are shown, not skipped.** A profile saved with a
   setting no release knows (WebGL `on`, from an early build) is listed as
   **needs review** (`list`, the window's **Needs Your Choice**) and fixed by
