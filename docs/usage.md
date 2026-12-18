@@ -226,6 +226,24 @@ A Camoufox profile has more options for what it reports; see
 the browser starts next. In the app, **Edit…** in the profile's menu does the
 same.
 
+## A profile that needs your choice
+
+A profile saved with a setting this Kiwi Fox does not know (an early build
+wrote WebGL `on`) is not hidden: `kiwi-fox list` shows it as **needs review**,
+and the app under **Needs Your Choice**. Nothing in it changes until you choose
+the setting:
+
+```bash
+kiwi-fox review                       # what needs a choice, and the values
+kiwi-fox review desk --webgl preset
+```
+
+Before the record is rewritten, the original is kept beside it as
+`profile.json.orig`, readable only by you. A profile from before 0.4 then moves
+its proxy to kiwi-proxy as usual and keeps its id, browser data, DNS settings
+and exit. A record that cannot be read at all is named by its id and the
+fields that do not read, never by what it holds, and left as it is.
+
 ## Delete a profile
 
 ```bash
@@ -244,7 +262,8 @@ the profile stays in `kiwi-fox list`.
 | Command | What it does |
 |---|---|
 | `new NAME` | Create a profile. |
-| `list` | List the profiles. |
+| `list` | List the profiles, and those that need review. |
+| `review` | List the profiles that need your choice, or choose for one. |
 | `show PROFILE` | Everything about one profile. |
 | `set PROFILE` | Change a profile. |
 | `delete PROFILE --yes` | Delete a profile. |

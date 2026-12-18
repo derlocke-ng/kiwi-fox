@@ -17,7 +17,10 @@ from __future__ import annotations
 import contextlib
 import datetime as dt
 import json
+import os
+import typing
 import uuid
+from dataclasses import dataclass
 from pathlib import Path
 
 from kiwi_proxy import exits
@@ -234,11 +237,132 @@ def save_fingerprint(profile_id: str, fp: Fingerprint) -> None:
     _write_json(paths.profile_dir(profile_id) / "fingerprint.json", fp.model_dump_json(indent=2))
 
 
+# The record as it was before kiwi-fox first rewrote it (a migration, or the
+# owner's choice for a value it does not know), kept beside it, 0600.
+BACKUP = "profile.json.orig"
+
+
+class KeyringPending(StoreError):
+    """A pre-0.4 profile's password could not move to kiwi-proxy's store: the
+    profile stays as it is, and the move is tried again at the next load."""
+
+
+@dataclass(frozen=True)
+class Problem:
+    """A profile.json that does not read as the current schema. `choice` is
+    (field, the values it may have, the value found) when the owner can fix it by
+    choosing; `fields` names what is wrong, never what the record holds."""
+
+    id: str
+    name: str
+    fields: tuple[str, ...]
+    reason: str
+    choice: tuple[str, tuple[str, ...], str] | None = None
+
+
+def _choices(field: str) -> tuple[str, ...]:
+    info = Profile.model_fields.get(field)
+    if info is None or typing.get_origin(info.annotation) is not typing.Literal:
+        return ()
+    return tuple(str(v) for v in typing.get_args(info.annotation))
+
+
 def load(profile_id: str) -> Profile:
     path = paths.profile_dir(profile_id) / "profile.json"
     if not path.exists():
         raise StoreError(f"no such profile {profile_id!r}")
     return _migrate(Profile.model_validate_json(path.read_text()))
+
+
+def _backup(profile_id: str) -> None:
+    """Keep the record as it is now, once: the first rewrite's starting point."""
+    pdir = paths.profile_dir(profile_id)
+    backup = pdir / BACKUP
+    if backup.exists():
+        return
+    fd = os.open(backup.with_suffix(".tmp"), os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+    with os.fdopen(fd, "w") as f:
+        f.write((pdir / "profile.json").read_text())
+    backup.with_suffix(".tmp").replace(backup)
+
+
+def problems() -> list[Problem]:
+    """Every profile.json that does not load, with why: nothing is skipped
+    silently, and nothing is written."""
+    from pydantic import ValidationError
+
+    root = paths.profiles_dir()
+    if not root.exists():
+        return []
+    out = []
+    for d in sorted(root.iterdir()):
+        path = d / "profile.json"
+        if not path.exists():
+            continue
+        try:
+            raw = json.loads(path.read_text())
+            if not isinstance(raw, dict):
+                raise ValueError("not an object")
+        except (OSError, ValueError):
+            out.append(Problem(d.name, d.name[:8], ("profile.json",), "not readable JSON"))
+            continue
+        name = raw.get("name") if isinstance(raw.get("name"), str) else None
+        try:
+            Profile.model_validate(raw)
+        except ValidationError as exc:
+            fields = tuple(dict.fromkeys(".".join(map(str, e["loc"])) for e in exc.errors()))
+            if "name" in fields:
+                name = None
+            choice = None
+            if len(fields) == 1 and (allowed := _choices(fields[0])):
+                found = raw.get(fields[0])
+                choice = (fields[0], allowed, str(found))
+            reason = (
+                f"{choice[0]} {choice[2]!r} is not a setting kiwi-fox knows"
+                if choice
+                else "fields that do not read: " + ", ".join(fields)
+            )
+            # Only a record waiting for a choice is named: of one damaged
+            # otherwise, nothing it holds is shown, its id is.
+            shown = name if (choice and name) else d.name[:8]
+            out.append(Problem(d.name, shown, fields, reason, choice))
+            continue
+        try:
+            load(d.name)
+        except Exception as exc:  # noqa: BLE001 - said, by its kind, never its contents
+            why = str(exc) if isinstance(exc, StoreError) else type(exc).__name__
+            out.append(Problem(d.name, name or d.name[:8], (), why))
+    return out
+
+
+def choose(profile_id: str, field: str, value: str) -> Profile:
+    """The owner's choice for a value kiwi-fox does not know (webgl "on"): the
+    record is kept as it was (BACKUP), then written with the choice, then loaded
+    as any profile is (a pre-0.4 one moves its proxy to kiwi-proxy)."""
+    allowed = _choices(field)
+    if not allowed:
+        raise StoreError(f"{field}: nothing to choose there")
+    if value not in allowed:
+        raise StoreError(f"{field} is one of: {', '.join(allowed)}")
+    path = paths.profile_dir(profile_id) / "profile.json"
+    if not path.exists():
+        raise StoreError(f"no such profile {profile_id!r}")
+    raw = json.loads(path.read_text())
+    raw[field] = value
+    from pydantic import ValidationError
+
+    try:
+        profile = Profile.model_validate(raw)
+    except ValidationError as exc:
+        left = ", ".join(dict.fromkeys(".".join(map(str, e["loc"])) for e in exc.errors()))
+        raise StoreError(f"still does not read: {left}") from None
+    del profile  # validated; what is written is the record itself with the one change
+    _backup(profile_id)
+    # The record as it was plus the choice, not a dump of the model: a pre-0.4
+    # profile's endpoint is not written back by the model, and must not be lost
+    # before it has moved to kiwi-proxy.
+    _write_json(path, json.dumps(raw, indent=2))
+    return load(profile_id)
 
 
 def _migrate(profile: Profile) -> Profile:
@@ -266,12 +390,20 @@ def _migrate(profile: Profile) -> Profile:
             owner=OWNER,
             socks_auth="passthrough" if tor_browser else None,
         )
-    with contextlib.suppress(Exception):  # a keyring hiccup must not stop a load
+    try:
         password = secrets.lookup(profile.id)
         if password and not proxy_secrets.lookup(profile.id, kind="endpoint"):
             proxy_secrets.store(
                 profile.id, password, kind="endpoint", label=f"kiwi-proxy {profile.name}"
             )
+    except Exception as exc:  # noqa: BLE001 - which keyring error does not matter here
+        # Not saved as moved: the next load tries again (the exit, made above,
+        # is found then and not made twice).
+        raise KeyringPending(
+            f"{profile.name}: its password could not move to kiwi-proxy's keyring "
+            f"({type(exc).__name__}); tried again at the next start"
+        ) from None
+    _backup(profile.id)
     profile.exit = profile.id
     profile.endpoint = None
     profile.dns = None

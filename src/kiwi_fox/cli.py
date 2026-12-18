@@ -281,9 +281,56 @@ def _exit_column(p, names: dict[str, str]) -> str:
     return names.get(p.exit) or f"MISSING ({p.exit[:8]})"
 
 
+def _review_rows(problems) -> None:
+    """The profiles that do not read, after the others: named and with what to
+    do when the owner can fix them by a choice, by id and field otherwise."""
+    for x in problems:
+        if x.choice:
+            field, allowed, found = x.choice
+            _p(f"{x.name:16} needs review: {field} {found!r} is not a setting kiwi-fox knows "
+               f"— kiwi-fox review {x.name} --{field} {allowed[0] if field != 'webgl' else 'preset'}")  # fmt: skip
+        else:
+            what = ", ".join(x.fields) or x.reason
+            _p(f"{x.id[:8]:16} can't be read ({what}) — kept as it is; kiwi-fox review")
+
+
+def cmd_review(a: argparse.Namespace) -> int:
+    """List the profiles that do not read, or apply the owner's choice to one."""
+    found = store.problems()
+    if a.ref:
+        match = [x for x in found if a.ref in (x.name, x.id) or x.id.startswith(a.ref)]
+        if len(match) != 1:
+            return _fail(f"no profile needing review matches {a.ref!r}" if not match
+                         else f"{a.ref!r} fits more than one")  # fmt: skip
+        x = match[0]
+        if not x.choice:
+            return _fail(f"{x.id[:8]}: {x.reason}; this needs a hand, not a choice")
+        field = x.choice[0]
+        value = getattr(a, field, None)
+        if not value:
+            return _fail(f"{x.name}: give --{field} {{{','.join(x.choice[1])}}}")
+        try:
+            p = store.choose(x.id, field, value)
+        except store.StoreError as exc:
+            return _fail(str(exc))
+        _p(f"{p.name}: {field} is now {value}; the original is kept as {store.BACKUP}")
+        return 0
+    if not found:
+        _p("every profile reads")
+        return 0
+    for x in found:
+        if x.choice:
+            field, allowed, value = x.choice
+            _p(f"{x.name}  ({x.id[:8]})  {field} {value!r}: choose one of {', '.join(allowed)}")
+        else:
+            _p(f"{x.id[:8]}  can't be read: {x.reason}")
+    return 0
+
+
 def cmd_list(a: argparse.Namespace) -> int:
     profiles = store.list_profiles()
-    if not profiles:
+    review = store.problems()
+    if not profiles and not review:
         _p(
             "no profiles yet — `kiwi-fox new NAME --exit PROXY` (a proxy from `kiwi-proxy list`) "
             "or `kiwi-fox new NAME --no-proxy`"
@@ -318,6 +365,7 @@ def cmd_list(a: argparse.Namespace) -> int:
             f"{p.name:16} {TITLES[p.engine]:12} {where:24} {country:8} {state:9} "
             f"{tags:16} {p.id[:8]}"
         )
+    _review_rows(review)
     return 0
 
 
@@ -1729,6 +1777,17 @@ def build_parser() -> argparse.ArgumentParser:
         "--by-tag", action="store_true", help="tagged first, grouped by their first tag"
     )
     ls.set_defaults(func=cmd_list)
+
+    rv = sub.add_parser(
+        "review", help="profiles that do not read as they are: list them, or choose for one"
+    )
+    rv.add_argument("ref", nargs="?", help="the profile to choose for (its name or id)")
+    rv.add_argument(
+        "--webgl",
+        choices=["host", "preset", "custom", "off", "raw"],
+        help="the WebGL setting for a profile whose stored one kiwi-fox does not know",
+    )
+    rv.set_defaults(func=cmd_review)
 
     s = sub.add_parser("show", help="everything about one profile")
     s.add_argument("ref")

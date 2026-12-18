@@ -356,6 +356,34 @@ def test_main_window_constructs():
     Window()
 
 
+def test_a_profile_with_a_setting_kiwi_fox_does_not_know_is_offered_a_choice(monkeypatch):
+    """webgl "on" (no release knew it): the window shows the profile under Needs
+    Your Choice, and Use writes the chosen setting; the profile is then listed."""
+    import json
+
+    from kiwi_fox.core import paths, store
+    from kiwi_fox.ui import worker
+    from kiwi_fox.ui.window import Window
+
+    pid = "22222222-0000-4000-8000-000000000002"
+    pdir = paths.profile_dir(pid)
+    pdir.mkdir(parents=True)
+    (pdir / "profile.json").write_text(json.dumps({
+        "id": pid, "name": "desk", "created": "2026-10-04T18:42:42Z", "engine": "firefox",
+        "engine_version": "159.0", "webgl": "on",
+        "endpoint": {"host": "10.64.0.1", "port": 1080, "username": None, "has_password": False},
+        "dns": {"mode": "resolver", "upstream": "google", "blocklists": []}}))  # fmt: skip
+    monkeypatch.setattr(worker, "run", lambda work, done, failed=None: done(work()))
+    win = Window()
+    assert win.review_group.get_visible()
+    row = win._review_rows[0]
+    assert row.get_title() == "desk" and "“on”" in row.get_subtitle()
+    win._on_review_choice(None, store.problems()[0], row)  # "Use", with preset selected
+    assert not win.review_group.get_visible()
+    assert [p.name for p in store.list_profiles()] == ["desk"]
+    assert store.load(pid).webgl == "preset"
+
+
 # ------------------------------------------------------------- engines and exits
 def _exit(name, **endpoint):
     """A proxy in kiwi-proxy; a tor one passes auth through, as kiwi-proxy makes it."""

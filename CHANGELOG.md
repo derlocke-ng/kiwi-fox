@@ -2,6 +2,15 @@
 
 ## Unreleased
 
+- **Profiles that do not read are shown, not skipped.** A profile saved with a
+  setting no release knows (WebGL `on`, from an early build) is listed as
+  **needs review** (`list`, the window's **Needs Your Choice**) and fixed by
+  choosing (`kiwi-fox review NAME --webgl …`, or **Use** in the window). The
+  original is kept as `profile.json.orig` (0600) before anything is written. A
+  record damaged otherwise is named by its id and fields only.
+- **A pre-0.4 profile's password is moved, or the move is tried again.** A
+  keyring that fails no longer leaves the profile saved as moved without its
+  password; it stays as it is until the move works.
 - **The browser image is based on Fedora 45**, both its stages. Fedora 43
   reached its end of life on 2 December 2026.
 

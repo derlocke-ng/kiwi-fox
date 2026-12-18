@@ -162,6 +162,17 @@ class Window(Adw.ApplicationWindow):
         self.away_group = Adw.PreferencesGroup(
             title="In your snapshot folder, not on this device", visible=False
         )
+        # Profiles whose profile.json does not read as it is: shown, never
+        # skipped; one waiting for the owner's choice is chosen for here.
+        self.review_group = Adw.PreferencesGroup(title="Needs Your Choice", visible=False)
+        explain(
+            self.review_group,
+            "These profiles were saved with a setting this Kiwi Fox does not know. Nothing was "
+            "changed: choose the setting, and the original is kept beside it. A profile that "
+            "cannot be read at all is named by its id and the fields that do not read.",
+            app=APP,
+        )
+        self._review_rows: list[Gtk.Widget] = []
 
         self.stack = Gtk.Stack()
         self.stack.add_named(self.page, "list")
@@ -230,7 +241,8 @@ class Window(Adw.ApplicationWindow):
 
     def refresh(self, rebuild: bool = True) -> None:
         profiles = store.list_profiles()
-        self.stack.set_visible_child_name("list" if profiles or self._away else "empty")
+        review = store.problems()
+        self.stack.set_visible_child_name("list" if profiles or self._away or review else "empty")
         if rebuild:
             for group in self._groups.values():
                 self.page.remove(group)
@@ -238,6 +250,10 @@ class Window(Adw.ApplicationWindow):
             self._rows.clear()
             if self.away_group.get_parent() is not None:
                 self.page.remove(self.away_group)
+            if self.review_group.get_parent() is not None:
+                self.page.remove(self.review_group)
+            self.page.add(self.review_group)
+            self._show_review(review)
             for title, members in grouped_by_tag(profiles):
                 group = Adw.PreferencesGroup(title=title)
                 self.page.add(group)
@@ -252,6 +268,50 @@ class Window(Adw.ApplicationWindow):
             row = self._rows.get(profile.id)
             if row:
                 self._update_row(row, profile)
+
+    def _show_review(self, review) -> None:
+        for row in self._review_rows:
+            self.review_group.remove(row)
+        self._review_rows = []
+        for x in review:
+            if x.choice:
+                field, allowed, found = x.choice
+                row = Adw.ComboRow(
+                    title=x.name,
+                    subtitle=f"WebGL “{found}” is not a setting Kiwi Fox knows"
+                    if field == "webgl"
+                    else f"{field} “{found}” is not a setting Kiwi Fox knows",
+                    model=Gtk.StringList.new(list(allowed)),
+                    use_markup=False,
+                )
+                if "preset" in allowed:
+                    row.set_selected(allowed.index("preset"))  # the default, still chosen by you
+                apply = Gtk.Button(label="Use", valign=Gtk.Align.CENTER)
+                apply.add_css_class("suggested-action")
+                apply.connect("clicked", self._on_review_choice, x, row)
+                row.add_suffix(apply)
+            else:
+                row = Adw.ActionRow(
+                    title=x.id[:8], subtitle=f"can't be read: {x.reason}", use_markup=False
+                )
+                row.set_subtitle_lines(0)
+            self.review_group.add(row)
+            self._review_rows.append(row)
+        self.review_group.set_visible(bool(review))
+
+    def _on_review_choice(self, _button, problem, row) -> None:
+        field, allowed, _found = problem.choice
+        value = allowed[row.get_selected()]
+
+        def done(profile) -> None:
+            self._toast(f"{profile.name}: {field} is now {value}")
+            self.refresh()
+
+        worker.run(
+            lambda: store.choose(problem.id, field, value),
+            done,
+            lambda exc: self._alert(f"{problem.name} was not changed", str(exc)),
+        )
 
     def _build_row(self, profile) -> Adw.ActionRow:
         row = Adw.ActionRow(title=profile.name, activatable=True)
