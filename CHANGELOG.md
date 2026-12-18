@@ -7,6 +7,8 @@
   tested on ARM in CI as well. Camoufox is not yet: its project renamed
   itself (Camoucat) and needs its own look first.
 
+- The browser image builds with older Podman too, such as Ubuntu 24.04's 4.9.
+
 - The empty window also names the free plugins not installed (kiwi-proxy 0.31+):
   `kiwi install kiwi-plugin-vpn` for Riseup VPN, `kiwi install kiwi-plugin-tor`
   for Tor.

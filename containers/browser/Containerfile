@@ -62,10 +62,9 @@ RUN mkdir -p /usr/share/kf-fonts/open-sans /usr/share/kf-fonts/lato /usr/share/k
 # ensure_surface_for_gicon aborts the entire browser the moment a tab wants an
 # icon — which is exactly "the tab crashed and I could not surf".
 # AdwaitaLegacy is pure PNG, so the SVG path is never taken.
-RUN install -Dm644 /dev/stdin /etc/gtk-3.0/settings.ini <<'INI'
-[Settings]
-gtk-icon-theme-name=AdwaitaLegacy
-INI
+# (Files, not heredocs: the Podman 4.9 of Ubuntu 24.04 can't read those.)
+COPY gtk-settings.ini /etc/gtk-3.0/settings.ini
+RUN chmod 644 /etc/gtk-3.0/settings.ini
 
 # The stock Firefox engine needs real fonts — the set a Linux desktop has, not
 # DejaVu alone: Liberation stands in for Arial, Times and Courier with the same
@@ -88,16 +87,8 @@ RUN mkdir -p /usr/share/kf-firefox-fonts \
     | grep -E '\.(ttf|otf)$' | xargs -r cp -t /usr/share/kf-firefox-fonts/ \
  && test -n "$(find /usr/share/kf-firefox-fonts -name '*.ttf' -o -name '*.otf' | head -1)" \
  && ls /usr/share/kf-firefox-fonts | head -3
-RUN install -Dm644 /dev/stdin /etc/kf-firefox-fonts.conf <<'XML'
-<?xml version="1.0"?>
-<!DOCTYPE fontconfig SYSTEM "urn:fontconfig:fonts.dtd">
-<!-- kiwi-fox: the plain Linux font set the stock-firefox engine renders with -->
-<fontconfig>
-  <dir>/usr/share/kf-firefox-fonts</dir>
-  <cachedir>/tmp/fontconfig</cachedir>
-  <include ignore_missing="yes">/etc/fonts/conf.d</include>
-</fontconfig>
-XML
+COPY kf-firefox-fonts.conf /etc/kf-firefox-fonts.conf
+RUN chmod 644 /etc/kf-firefox-fonts.conf
 
 # No fonts in the default search path: Camoufox ships a complete Windows set and
 # a per-profile fontconfig selects from it, so anything else visible there would
