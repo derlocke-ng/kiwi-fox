@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.24.0
 
 - **Tor Browser's open sites and onion-site keys are its own.** It signs in to the
   exit's control port as its profile. Other browsers and boxes on the same exit
