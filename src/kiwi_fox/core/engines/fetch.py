@@ -27,7 +27,7 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from .. import paths
-from . import arch
+from . import arch, place
 
 REPO = "daijro/camoucat"  # formerly daijro/camoufox, which redirects here
 API_LATEST = f"https://api.github.com/repos/{REPO}/releases/latest"
@@ -305,6 +305,18 @@ def _sha256(path: Path) -> str:
     return digest.hexdigest()
 
 
+def _unpack(archive: Path, folder: Path) -> None:
+    """Unpack into `folder`. zipfile keeps every name inside it but drops the exec bit,
+    which the launcher needs: set on the file it wrote, never on the path the archive
+    names, and never more than read, write and execute."""
+    with zipfile.ZipFile(archive) as zf:
+        for info in zf.infolist():
+            out = Path(zf.extract(info, folder))
+            mode = info.external_attr >> 16
+            if mode and out.is_file() and not out.is_symlink():
+                out.chmod((mode & 0o755) | 0o600)
+
+
 def fetch(
     version: str | None = None,
     *,
@@ -324,47 +336,41 @@ def fetch(
         raise EngineRefused(f"{asset.tag}: its manifest.json is not an object")
     if problem := interface_problem(interface_of(manifest, asset.product), asset.tag):
         raise EngineRefused(problem)
+    if not asset.sha256:
+        # The project signs nothing; GitHub's own checksum is what there is.
+        raise EngineRefused(
+            f"{asset.name}: GitHub gives no checksum for it, so it is not installed"
+        )
 
     paths.engines_dir().mkdir(parents=True, exist_ok=True)
     zip_path = paths.cache_dir() / asset.name
     zip_path.parent.mkdir(parents=True, exist_ok=True)
     if zip_path.exists() and not force:
-        got = _sha256(zip_path) if asset.sha256 else None
+        got = _sha256(zip_path)
     else:
         got = _download(asset.url, zip_path, progress)
-    if asset.sha256 and got != asset.sha256:
+    if got != asset.sha256:
         zip_path.unlink(missing_ok=True)
         raise EngineRefused(
             f"{asset.name} does not match the checksum GitHub gives for it "
             f"(sha256 {got}, expected {asset.sha256}); it was deleted"
         )
 
-    staging = dest.with_suffix(".incoming")
-    shutil.rmtree(staging, ignore_errors=True)
-    staging.mkdir(parents=True)
-    with zipfile.ZipFile(zip_path) as zf:
-        for info in zf.infolist():
-            zf.extract(info, staging)
-            # zipfile drops the exec bit, and the launcher needs it.
-            mode = info.external_attr >> 16
-            if mode:
-                (staging / info.filename).chmod(mode & 0o7777)
-    name = binary(staging)
-    if name is None:
-        shutil.rmtree(staging, ignore_errors=True)
-        raise RuntimeError("archive did not contain a camoucat or camoufox binary")
-    for helper in (name, f"{name}-bin"):
-        p = staging / helper
-        if p.exists():
-            p.chmod(0o755)
-    if manifest is not None:
-        (staging / MANIFEST).write_text(json.dumps(manifest, indent=2) + "\n")
-    if problem := config_problem(staging):
-        shutil.rmtree(staging, ignore_errors=True)
-        raise EngineRefused(problem.replace(str(staging), asset.name))
-    shutil.rmtree(dest, ignore_errors=True)
-    staging.replace(dest)
-    (dest / ".tag").write_text(asset.tag + "\n")
+    with place.staging(dest) as staging:
+        _unpack(zip_path, staging)
+        name = binary(staging)
+        if name is None:
+            raise RuntimeError("archive did not contain a camoucat or camoufox binary")
+        for helper in (name, f"{name}-bin"):
+            p = staging / helper
+            if p.is_file() and not p.is_symlink():
+                p.chmod(0o755)
+        if manifest is not None:
+            (staging / MANIFEST).write_text(json.dumps(manifest, indent=2) + "\n")
+        if problem := config_problem(staging):
+            raise EngineRefused(problem.replace(str(staging), asset.name))
+        (staging / ".tag").write_text(asset.tag + "\n")
+        place.activate(staging, dest)
     # Address-bar search is unusable until this runs; see repair_search.
     with contextlib.suppress(RepairError):
         repair_search(dest)
@@ -883,13 +889,6 @@ def relax_policies(engine_dir: Path) -> bool:
 
 
 # ----------------------------------------------------- version-matched helpers
-MOZ_RELEASE = (
-    "https://ftp.mozilla.org/pub/firefox/releases/{v}/"
-    + arch.name("mozilla")
-    + "/en-US/firefox-{v}.tar.xz"
-)
-
-
 def install_gl_helpers_from_mozilla(engine_dir: Path, version: str) -> list[str]:
     """Take the GPU probe helpers from Mozilla's own release tarball.
 
@@ -899,25 +898,18 @@ def install_gl_helpers_from_mozilla(engine_dir: Path, version: str) -> list[str]
     `gfxtest`, so there is nothing to fetch for them.
     """
     import tarfile
-    import urllib.request
 
     wanted = expected_gl_helpers(engine_dir) or ["glxtest", "vaapitest"]
     missing = [h for h in wanted if not (engine_dir / h).exists()]
     if not missing:
         return []
 
-    url = MOZ_RELEASE.format(v=version)
-    cached = paths.cache_dir() / f"firefox-{version}.tar.xz"
-    cached.parent.mkdir(parents=True, exist_ok=True)
-    if not cached.exists():
-        tmp = cached.with_suffix(".part")
-        try:
-            with urllib.request.urlopen(url, timeout=120) as resp, tmp.open("wb") as out:  # noqa: S310
-                shutil.copyfileobj(resp, out)
-        except Exception as exc:
-            tmp.unlink(missing_ok=True)
-            raise RepairError(f"could not download {url}: {exc}") from exc
-        tmp.replace(cached)
+    from . import firefox_fetch
+
+    try:
+        cached = firefox_fetch.release_tarball(version)  # signed by Mozilla, or not used
+    except (firefox_fetch.FetchError, OSError) as exc:
+        raise RepairError(f"no GPU helpers from Firefox {version}: {exc}") from exc
 
     installed = []
     with tarfile.open(cached) as tf:
@@ -939,9 +931,7 @@ def install_gl_helpers_from_mozilla(engine_dir: Path, version: str) -> list[str]
 
 
 # -------------------------------------------------------------- language packs
-LANGPACK_URL = (
-    "https://ftp.mozilla.org/pub/firefox/releases/{v}/" + arch.name("mozilla") + "/xpi/{locale}.xpi"
-)
+LANGPACK_PATH = arch.name("mozilla") + "/xpi/{locale}.xpi"
 
 
 def langpack(version: str, locale: str) -> Path:
@@ -953,19 +943,22 @@ def langpack(version: str, locale: str) -> Path:
     announcing another language. Measured: "Please fill out this field." becomes
     "Vul dit veld in.".
     """
-    import urllib.request
+    from . import firefox_fetch
 
     cached = paths.engines_dir() / "langpacks" / version / f"{locale}.xpi"
-    if cached.exists() and cached.stat().st_size > 0:
-        return cached
-    cached.parent.mkdir(parents=True, exist_ok=True)
-    url = LANGPACK_URL.format(v=version, locale=locale)
-    tmp = cached.with_suffix(".part")
+    # Camoufox loads it with extension signatures off, so what Mozilla signed is
+    # checked here, once; the checksum beside it says it was.
+    mark = cached.with_suffix(".sha512")
+    with contextlib.suppress(OSError):
+        if mark.read_text().strip() == firefox_fetch.sha512_of(cached):
+            return cached
     try:
-        with urllib.request.urlopen(url, timeout=60) as resp, tmp.open("wb") as out:  # noqa: S310
-            shutil.copyfileobj(resp, out)
-    except Exception as exc:
-        tmp.unlink(missing_ok=True)
-        raise RepairError(f"could not download {url}: {exc}") from exc
-    tmp.replace(cached)
+        firefox_fetch.verified(version, LANGPACK_PATH.format(locale=locale), cached)
+    except firefox_fetch.FetchError as exc:
+        raise RepairError(f"the {locale} language pack was not taken: {exc}") from exc
+    except OSError as exc:
+        if cached.exists() and not mark.exists():
+            return cached  # from before 0.23, and Mozilla is out of reach: checked next time
+        raise RepairError(f"could not download the {locale} language pack: {exc}") from exc
+    mark.write_text(firefox_fetch.sha512_of(cached) + "\n")
     return cached

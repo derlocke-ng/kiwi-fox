@@ -120,19 +120,14 @@ def _fill(profile: Profile):
 
 
 def engine_version(profile: Profile) -> str | None:
-    """The engine version the profile runs: the fingerprint's for Camoufox, the
-    pinned or newest installed one otherwise."""
-    from .engines import installed_versions
+    """The engine version the profile runs: what a launch would start, so the
+    preferences' default counts, and not only the newest one installed."""
+    from . import engine_versions
 
-    if profile.engine == "camoufox":
-        try:
-            return store.load_fingerprint(profile.id).engine_version
-        except store.StoreError:
-            return None
-    if profile.engine_version:
-        return profile.engine_version
-    have = installed_versions(profile.engine)
-    return have[-1] if have else None
+    try:
+        return engine_versions.version_of(profile)
+    except store.StoreError:  # a Camoufox profile without its fingerprint
+        return None
 
 
 def _extra(profile: Profile) -> dict:
@@ -361,6 +356,7 @@ def restore(profile_id: str, sid: str) -> Profile:
 
 def missing_engine(profile: Profile) -> tuple[str, str] | None:
     """(engine, version) the profile needs and this device lacks."""
+    from . import engine_versions
     from .engines import installed_versions
 
     version = engine_version(profile)
@@ -373,6 +369,9 @@ def missing_engine(profile: Profile) -> tuple[str, str] | None:
         return profile.engine, profile.engine_version
     if not have:
         return profile.engine, profile.engine_version or "newest"
+    if not profile.engine_version and version and engine_versions.downgrading(profile, version):
+        # It ran on a newer one elsewhere, and would start on an older one here.
+        return profile.engine, "newest"
     return None
 
 

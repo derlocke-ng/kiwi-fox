@@ -15,6 +15,7 @@ the session history, where it came back at every launch as "Unable to connect".
 from __future__ import annotations
 
 import json
+import secrets
 import shutil
 import subprocess
 import tempfile
@@ -34,6 +35,8 @@ from .models import Profile
 PROBE_PORT_BASE = 8900
 PROBE_DIR = "/tmp/kf-probe"
 PROBE_PAGE = "probe.html"
+SERVER_SECONDS = 240  # longer than any probe waits
+LOG_BLOCKS = 8192  # its log: 4 MiB (8 with a shell that counts in KiB)
 
 # Where each signal comes from. This is the audit: a value we never set cannot be
 # called spoofed just because it looks plausible.
@@ -173,6 +176,9 @@ def _stop_servers(gateway: str) -> None:
 
 
 def _serve(gateway: str, port: int) -> None:
+    """The probe page and the place its report goes, on the gateway's loopback. It ends
+    by itself (SERVER_SECONDS) whatever becomes of this process, and its log, which a
+    page in another browser on the exit can write to, has a limit."""
     podman.exec_(gateway, ["mkdir", "-p", PROBE_DIR])
     subprocess.run(  # noqa: S603
         ["podman", "cp", str(_page()), f"{gateway}:{PROBE_DIR}/{PROBE_PAGE}"],
@@ -190,7 +196,8 @@ def _serve(gateway: str, port: int) -> None:
             gateway,
             "sh",
             "-c",
-            f"cd {PROBE_DIR} && python3 -m http.server {port} "
+            f"cd {PROBE_DIR} && ulimit -f {LOG_BLOCKS} && "
+            f"exec timeout {SERVER_SECONDS} python3 -u -m http.server {port} "
             f"--bind 127.0.0.1 > {PROBE_DIR}/server.log 2>&1",
         ],
         capture_output=True,
@@ -233,6 +240,9 @@ def probe(profile: Profile, *, timeout: int = 70, raw: bool = False, skip: str =
     name = f"{paths.PREFIX}-probe-{profile.id[:8]}"
     scratch = Path(tempfile.mkdtemp(prefix="probe-", dir=launch.runtime_dir(profile.id)))
     port = _port_for(profile.id)
+    # Browsers on the same exit share its loopback, so a page in one of them can reach
+    # this server too: only a report that names this run is the probe's.
+    run = secrets.token_hex(16)
     try:
         _serve(gateway, port)
 
@@ -263,7 +273,7 @@ def probe(profile: Profile, *, timeout: int = 70, raw: bool = False, skip: str =
         spec.volumes = [(swap.get(src, src), dst, opts) for src, dst, opts in spec.volumes]
         if not any(dst == PROFILE_MOUNT and src == str(data) for src, dst, _o in spec.volumes):
             raise ProbeError("refusing to probe: could not redirect the browser's data directory")
-        query = f"?skip={skip}" if skip else ""
+        query = f"?run={run}" + (f"&skip={skip}" if skip else "")
         spec.args = [f"http://127.0.0.1:{port}/{PROBE_PAGE}{query}"]
         podman.rm(name)
         podman.start(spec)
@@ -274,16 +284,16 @@ def probe(profile: Profile, *, timeout: int = 70, raw: bool = False, skip: str =
             time.sleep(3)
             out = podman.exec_(
                 gateway,
-                ["sh", "-c", f"grep -o 'GET /report?[^ ]*' {PROBE_DIR}/server.log | head -1"],
+                ["sh", "-c", f"grep -o 'GET /report/{run}?[^ ]*' {PROBE_DIR}/server.log | head -1"],
             ).stdout.strip()
             if out:
-                report = json.loads(urllib.parse.unquote(out.replace("GET /report?", "")))
+                report = json.loads(urllib.parse.unquote(out.split("?", 1)[1]))
                 break
         if report is None:
             log = podman.logs(name, tail=15).strip() or "(browser produced no output)"
             served = podman.exec_(
                 gateway,
-                ["sh", "-c", f"grep -c 'GET /{PROBE_PAGE}' {PROBE_DIR}/server.log || true"],
+                ["sh", "-c", f"grep -c 'GET /{PROBE_PAGE}?' {PROBE_DIR}/server.log || true"],
             ).stdout.strip()
             raise ProbeError(
                 "the probe page never reported back"
@@ -306,12 +316,11 @@ def probe(profile: Profile, *, timeout: int = 70, raw: bool = False, skip: str =
         return report
     finally:
         podman.rm(name)
+        _stop_servers(gateway)
         if started_gateway:
             # Not launch.stop(): that would also remove a browser the user started
             # in the meantime. release() leaves the gateway to whoever is inside.
             launch.release(profile)
-        else:
-            _stop_servers(gateway)
         shutil.rmtree(scratch, ignore_errors=True)
 
 
@@ -368,7 +377,12 @@ def audit(report: dict, profile: Profile) -> list[str]:
         problems.append("speech: no voices — every Windows install has some")
     devices = (report.get("media") or {}).get("devices")
     if devices is None:
-        problems.append("media: enumerateDevices() failed")
+        problems.append(
+            "media: no device list; the browser gives it only to the window in front, so "
+            "measure again and leave the window in front"
+            if report.get("focused") is False
+            else "media: enumerateDevices() failed"
+        )
     if (report.get("webgpu") or {}).get("available"):
         problems.append("webgpu: present, and it would name the real adapter")
     ua = (report.get("navigator") or {}).get("userAgent", "")

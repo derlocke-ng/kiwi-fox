@@ -37,7 +37,7 @@ def test_arm_machines_get_arm_builds(on):
     assert not cf.ASSET_RE.match("camoufox-158.0.1-beta.25-lin.x86_64.zip")
     assert cf.ASSET_RE.match("camoucat-159.0-beta.48-lin.arm64.zip")
     assert not cf.ASSET_RE.match("camoucat-159.0-beta.48-lin.x86_64.zip")
-    assert "/linux-aarch64/xpi/" in cf.LANGPACK_URL
+    assert "linux-aarch64/xpi/" in cf.LANGPACK_PATH
 
 
 def test_x86_64_machines_are_as_before(on):

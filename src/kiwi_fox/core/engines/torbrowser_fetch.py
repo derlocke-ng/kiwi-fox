@@ -22,7 +22,7 @@ import urllib.request
 from pathlib import Path
 
 from .. import paths
-from . import arch
+from . import arch, place
 from .firefox_fetch import (
     FetchError,
     _keyring_from,
@@ -162,17 +162,12 @@ def fetch(version: str | None = None, *, force: bool = False, progress=None) -> 
             asc_path.unlink(missing_ok=True)
             raise FetchError("Tor Browser tarball signature did not verify against the pinned key")
 
-        staging = dest.with_suffix(".incoming")
-        shutil.rmtree(staging, ignore_errors=True)
-        _safe_extract(tar_path, staging)
-        bundle = staging / "tor-browser"
-        if not (bundle / BINARY).exists():
-            shutil.rmtree(staging, ignore_errors=True)
-            raise FetchError("tarball did not contain Browser/firefox")
-        _mark_packaged(bundle)
-        paths.engines_dir().mkdir(parents=True, exist_ok=True)
-        shutil.rmtree(dest, ignore_errors=True)
-        bundle.replace(dest)
-        shutil.rmtree(staging, ignore_errors=True)
-        (dest / ".version").write_text(ver + "\n")
+        with place.staging(dest) as staging:
+            _safe_extract(tar_path, staging)
+            bundle = staging / "tor-browser"
+            if not (bundle / BINARY).exists():
+                raise FetchError("tarball did not contain Browser/firefox")
+            _mark_packaged(bundle)
+            (bundle / ".version").write_text(ver + "\n")
+            place.activate(bundle, dest)
     return dest

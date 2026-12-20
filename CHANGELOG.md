@@ -1,5 +1,26 @@
 # Changelog
 
+## Unreleased
+
+- **Language packs and GPU probe helpers are checked against Mozilla's signature**,
+  as Firefox itself is. They were taken as downloaded. A language pack from
+  before this is checked at the next start that can reach Mozilla.
+- A Camoufox or Camoucat release for which GitHub lists no checksum is not
+  installed.
+- **`engine check` no longer says "newest" when it reached nobody.** It says so, with
+  the time of the last answer, and so does the Engines window. A failed check or
+  install ends with an error and is tried again after an hour.
+- **A failed engine install leaves the version there as it was**, and two installs at
+  once do not share a folder. An engine's archive can change no permissions
+  outside its own folder.
+- **A snapshot notes the engine version the profile really starts with**, also when
+  it comes from a default version. After a restore, Kiwi Fox says when this
+  device has only older versions than the profile ran on.
+- **The self-check always ends.** It waited for ever when its window was not in front,
+  because the browser then keeps its device list back. It takes only its own
+  report, not one a page in another browser on the exit sends, and leaves no
+  server behind.
+
 ## 0.22.0
 
 - **A proxy that is gone never turns into "No proxy".** Editing a profile whose proxy

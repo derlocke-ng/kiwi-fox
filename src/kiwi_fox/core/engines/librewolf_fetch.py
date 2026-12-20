@@ -21,7 +21,7 @@ import urllib.request
 from pathlib import Path
 
 from .. import paths
-from . import arch
+from . import arch, place
 from .firefox_fetch import FetchError, _get, _keyring_from, _safe_extract, gpgv_ok, key_fingerprint
 
 RELEASES = "https://codeberg.org/api/v1/repos/librewolf/bsys6/releases?limit=30"
@@ -138,16 +138,11 @@ def fetch(version: str | None = None, *, force: bool = False, progress=None) -> 
                 "the LibreWolf tarball's signature did not verify against the pinned key"
             )
 
-        staging = dest.with_suffix(".incoming")
-        shutil.rmtree(staging, ignore_errors=True)
-        _safe_extract(tar_path, staging)
-        bundle = staging / "librewolf"
-        if not (bundle / BINARY).exists():
-            shutil.rmtree(staging, ignore_errors=True)
-            raise FetchError("tarball did not contain a librewolf binary")
-        paths.engines_dir().mkdir(parents=True, exist_ok=True)
-        shutil.rmtree(dest, ignore_errors=True)
-        bundle.replace(dest)
-        shutil.rmtree(staging, ignore_errors=True)
-        (dest / ".version").write_text(ver + "\n")
+        with place.staging(dest) as staging:
+            _safe_extract(tar_path, staging)
+            bundle = staging / "librewolf"
+            if not (bundle / BINARY).exists():
+                raise FetchError("tarball did not contain a librewolf binary")
+            (bundle / ".version").write_text(ver + "\n")
+            place.activate(bundle, dest)
     return dest

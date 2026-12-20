@@ -34,6 +34,7 @@ class Rig:
         self.user_js = ""
         self.data_dir: Path | None = None
         self.reports = True
+        self.servers_stopped = 0
 
 
 @pytest.fixture
@@ -54,8 +55,14 @@ def rig(monkeypatch, tmp_path, fp, profile):
         script = " ".join(args)
         if "http_code" in script:
             return Result("200")
-        if "GET /report?" in script and r.reports:
-            return Result("GET /report?" + urllib.parse.quote(json.dumps(REPORT)))
+        if "GET /report/" in script and r.reports:
+            # what grep finds in the log for the run the script names
+            named = script.split("GET /report/", 1)[1].split("?", 1)[0]
+            run = r.started[-1].args[0].split("run=", 1)[1].split("&", 1)[0]
+            if named == run:
+                return Result(f"GET /report/{run}?" + urllib.parse.quote(json.dumps(REPORT)))
+        if "http.server" in script:
+            r.servers_stopped += 1
         return Result()
 
     def start(spec, **_k):
@@ -181,7 +188,7 @@ def test_the_probe_page_ships_inside_the_package():
     page = probe._page()
     assert page.parent == Path(probe.__file__).parent
     text = page.read_text()
-    assert "enumerateDevices" in text and "/report?" in text
+    assert "enumerateDevices" in text and "/report/" in text
 
 
 # ------------------------------------------------------------------- the audit
@@ -242,3 +249,41 @@ def test_audit_respects_the_modes_that_deviate_on_purpose(profile):
     assert probe.audit(no_gl, off) == []
     assert any("no context" in p for p in probe.audit(no_gl, profile))
     assert any("although the profile turns it off" in p for p in probe.audit(GOOD, off))
+
+
+def test_only_the_report_of_this_run_counts(rig, profile):
+    """A page in another browser on the exit reaches the probe's server too."""
+    probe.probe(profile)
+    first = rig.started[-1].args[0]
+    probe.probe(profile)
+    second = rig.started[-1].args[0]
+    run = first.split("run=", 1)[1]
+    assert len(run) == 32 and run not in second, "a new one each time"
+    assert "/report/" in probe._page().read_text() and "RUN" in probe._page().read_text()
+
+
+@pytest.mark.parametrize("reports", [True, False])
+def test_the_probes_server_is_stopped_whoever_stays(rig, profile, monkeypatch, reports):
+    rig.reports = reports
+    rig.running[paths.browser_name(profile.exit)] = True  # somebody keeps the gateway up
+    before = rig.servers_stopped
+    try:
+        probe.probe(profile, timeout=0 if not reports else 70)
+    except probe.ProbeError:
+        assert not reports
+    assert rig.servers_stopped >= before + 2, "before its start, and at the end"
+
+
+def test_the_page_never_waits_for_ever():
+    """A browser keeps its device list back while its window is not in front; the page
+    waited for it and no report ever came."""
+    text = probe._page().read_text()
+    assert "Promise.race([fn(), late])" in text and "document.hasFocus()" in text
+
+
+def test_a_window_that_was_not_in_front_is_named_as_the_reason(profile):
+    report = json.loads(json.dumps(GOOD))
+    report["media"]["devices"] = None
+    assert any("enumerateDevices() failed" in p for p in probe.audit(report, profile))
+    report["focused"] = False
+    assert any("window in front" in p for p in probe.audit(report, profile))

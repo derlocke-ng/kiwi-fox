@@ -16,6 +16,7 @@ A version some profile uses cannot be removed. Installing never removes one.
 
 from __future__ import annotations
 
+import contextlib
 import json
 import re
 import shutil
@@ -113,28 +114,49 @@ def _cache() -> Path:
     return paths.cache_dir() / "engine-releases.json"
 
 
+def _cached() -> dict:
+    try:
+        data = json.loads(_cache().read_text())
+    except (OSError, ValueError):
+        return {}
+    return data if isinstance(data, dict) else {}
+
+
+@dataclass(frozen=True)
+class Looked:
+    """How the last look at an engine's releases went. Installed versions are in every
+    list, so a list by itself never says whether the publisher was reached."""
+
+    at: float = 0.0  # the last time its list was read; 0: never
+    error: str = ""  # why the last try failed; "" when it did not
+
+
+def looked(engine: str) -> Looked:
+    entry = _cached().get(engine) or {}
+    return Looked(float(entry.get("at") or 0), str(entry.get("error") or ""))
+
+
 def releases(engine: str, *, refresh: bool = False) -> list[Release]:
     """The engine's releases, newest first (at most SHOWN, plus every installed
-    one); cached six hours, a stale cache when the network is away, [] with
-    neither."""
-    cache = _cache()
-    data: dict = {}
-    try:
-        data = json.loads(cache.read_text())
-    except (OSError, ValueError):
-        data = {}
+    one); cached six hours, a stale cache when the network is away, only the
+    installed ones with neither: `looked` says which of these it was."""
+    data = _cached()
     entry = data.get(engine) or {}
-    fresh = entry and time.time() - entry.get("at", 0) < CACHE_SECONDS
+    fresh = entry.get("at") and time.time() - entry["at"] < CACHE_SECONDS
     if refresh or not fresh:
         try:
             found = _fetch_releases(engine)
-            if found:
-                entry = {"at": time.time(), "releases": [[r.version, r.beta] for r in found]}
-                data[engine] = entry
-                cache.parent.mkdir(parents=True, exist_ok=True)
-                cache.write_text(json.dumps(data))
-        except Exception:  # noqa: BLE001 - the network, an API change
-            pass
+            if not found:
+                raise VersionError("the publisher's list names no release for this computer")
+            entry = {"at": time.time(), "releases": [[r.version, r.beta] for r in found]}
+        except Exception as exc:  # noqa: BLE001 - the network, an API change
+            entry = {**entry, "error": str(exc) or type(exc).__name__}
+        with contextlib.suppress(OSError):
+            data = _cached() | {engine: entry}
+            _cache().parent.mkdir(parents=True, exist_ok=True)
+            tmp = _cache().with_suffix(".tmp")
+            tmp.write_text(json.dumps(data))
+            tmp.replace(_cache())
     found = [Release(v, b) for v, b in entry.get("releases", [])]
     unique = {r.version: r for r in found}
     ordered = sorted(unique.values(), key=lambda r: key(r.version), reverse=True)[:SHOWN]
@@ -322,6 +344,8 @@ class News:
 class Check:
     news: list[News] = field(default_factory=list)
     checked: bool = False  # False: not due yet, or the mode is off
+    # Engines whose publisher was not reached: what is known of them may be old.
+    failed: dict[str, Looked] = field(default_factory=dict)
 
 
 def _state() -> Path:
@@ -347,9 +371,11 @@ def news(*, force: bool = False, install_auto: bool = True) -> Check:
         have = installed_versions(engine)
         if not have:
             continue  # an engine this device does not use
-        latest = (
-            newest(engine) if not force else (releases(engine, refresh=True) and newest(engine))
-        )
+        if force or time.time() - looked(engine).at >= CACHE_SECONDS:
+            releases(engine, refresh=True)
+            if (last := looked(engine)).error:
+                out.failed[engine] = last
+        latest = newest(engine)
         if not latest or latest in have or key(latest) <= key(have[-1]):
             continue
         item = News(engine, latest)
@@ -361,9 +387,12 @@ def news(*, force: bool = False, install_auto: bool = True) -> Check:
                 item.error = str(exc)
         elif f"{engine}-{latest}" in told and not force:
             continue
-        told.add(f"{engine}-{latest}")
+        if not item.error:  # one that did not install is tried, and told, again
+            told.add(f"{engine}-{latest}")
         out.news.append(item)
-    state = {"at": time.time(), "told": sorted(told)}
+    # Once a day, but again after an hour when somebody was not reached.
+    at = time.time() - (23 * 3600 if out.failed else 0)
+    state = {"at": at, "told": sorted(told)}
     _state().parent.mkdir(parents=True, exist_ok=True)
     _state().write_text(json.dumps(state))
     return out

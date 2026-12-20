@@ -118,7 +118,8 @@ A profile is the Firefox of its region. A Dutch profile is a Dutch Firefox,
 with Dutch menus, Dutch form messages, `nl, en-US, en` as its languages and
 Dutch date formats. The list of languages and the `Accept-Language` header are
 the ones that build of Firefox has. kiwi-fox downloads the language pack from
-Mozilla on this machine before the profile's first start and keeps a copy.
+Mozilla on this machine before the profile's first start and keeps a copy. It
+takes only a pack that is in Mozilla's signed list for that release.
 
 ```bash
 kiwi-fox set shop --language english   # an English Firefox used in that region
@@ -152,7 +153,7 @@ allows, which can be more than the claimed screen has. Older versions open at
 |---|---|
 | `kiwi-fox show shop` | Everything the profile reports, and where it goes out. |
 | `kiwi-fox check` | Checks every profile, or one, for values that contradict each other, and compares its seeds with your other profiles. It ends with exit code 1 on an error. |
-| `kiwi-fox selfcheck shop` | Starts the profile in a separate window for a moment, measures what a page can read, and lists everything that contradicts the Windows claim. `--json` prints the raw measurement. It needs a profile with an exit. |
+| `kiwi-fox selfcheck shop` | Starts the profile in a separate window for a moment, measures what a page can read, and lists everything that contradicts the Windows claim. `--json` prints the raw measurement. It needs a profile with an exit. Leave its window in front: the browser keeps its device list from a window that is not. |
 | `kiwi-fox selfcheck shop --host` | Measures this machine with nothing spoofed, so that `host` mode knows the exact GPU group. It uses the profile only for its network. |
 | `kiwi-fox compare shop work` | Measures two profiles and shows every signal side by side, with what differs and what is the same. |
 

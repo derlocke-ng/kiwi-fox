@@ -164,3 +164,79 @@ def test_a_librewolf_profile_runs_librewolfs_own_binary(engines):
     assert (env["KF_ENGINE_BIN"], env["KF_ENGINE_DIR"]) == ("librewolf", "/opt/librewolf")
     assert eng.engine_dir(p) == d
     assert eng.config(None, p, None) == {}  # nothing spoofed
+
+
+# ------------------------------------------------- what is known, and since when
+def _offline(_engine):
+    raise OSError("Network is unreachable")
+
+
+def test_a_check_that_reached_nobody_does_not_say_newest(engines, monkeypatch, capsys):
+    from kiwi_fox import cli
+
+    monkeypatch.setattr(ev, "_fetch_releases", _offline)
+    assert cli.main(["engine", "check"]) == 1
+    out = capsys.readouterr().out
+    assert "newest release" not in out
+    assert "Firefox: could not check (Network is unreachable); last checked: never" in out
+
+
+def test_an_old_list_is_kept_with_its_age_and_asked_again_soon(engines, monkeypatch, capsys):
+    from kiwi_fox import cli
+
+    assert cli.main(["engine", "check"]) == 0
+    at = ev.looked("firefox").at
+    assert at and not ev.looked("firefox").error
+    monkeypatch.setattr(ev, "_fetch_releases", _offline)
+    found = ev.news(force=True)
+    assert found.failed["firefox"].at == at and "unreachable" in found.failed["firefox"].error
+    assert [r.version for r in ev.releases("firefox")][0] == "160.0", "the list from before"
+    import json
+    import time
+
+    state = json.loads(ev._state().read_text())
+    assert 22 * 3600 < time.time() - state["at"] < 24 * 3600, "not a whole day until the next"
+    monkeypatch.setattr(ev, "_fetch_releases", lambda e: [ev.Release(v) for v in engines[e]])
+    assert not ev.news(force=True).failed and not ev.looked("firefox").error
+
+
+def test_a_failed_automatic_install_is_a_failure_and_tried_again(engines, monkeypatch, capsys):
+    from kiwi_fox import cli
+
+    settings.save(settings.Settings(engine_updates="auto"))
+
+    def install(engine, version, **_k):
+        if engine == "firefox":
+            raise OSError("the download broke off")
+        return version
+
+    monkeypatch.setattr(ev, "install", install)
+    engines["torbrowser"] = ["15.0.3"]
+    assert cli.main(["engine", "check"]) == 1
+    out = capsys.readouterr().out
+    assert "Tor Browser 15.0.3: installed" in out
+    assert "Firefox 160.0: could not install: the download broke off" in out
+    import json
+
+    assert "firefox-160.0" not in json.loads(ev._state().read_text())["told"]
+
+
+def test_a_snapshot_names_the_version_a_launch_would_start(engines):
+    from kiwi_fox.core import snapshots
+    from kiwi_fox.core.engines import get_engine
+
+    p = store.create("p", _exit(), None, engine="firefox")
+    assert snapshots.engine_version(p) == "159.0.1"
+    ev.set_default("firefox", "158.0")
+    assert snapshots.engine_version(p) == "158.0"
+    assert get_engine("firefox").engine_dir(p, None).name == "firefox-158.0"
+
+
+def test_a_restored_profile_that_ran_on_a_newer_browser_asks_for_one(engines):
+    from kiwi_fox.core import snapshots
+
+    p = store.create("p", _exit(), None, engine="firefox")
+    assert snapshots.missing_engine(p) is None
+    ini = paths.profile_dir(p.id) / "browser-data" / "compatibility.ini"
+    ini.write_text("[Compatibility]\nLastVersion=160.0_20261215/20261215\n")
+    assert snapshots.missing_engine(p) == ("firefox", "newest")

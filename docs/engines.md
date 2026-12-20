@@ -47,8 +47,9 @@ engine; an engine you installed before the rename keeps working.
 
 kiwi-fox downloads the engine from the project's releases on GitHub and
 compares the download with the SHA-256 checksum GitHub lists for it. A
-download that does not match is deleted. **Known gap:** kiwi-fox checks no
-signature for this download, only the checksum.
+download that does not match is deleted, and a release without a checksum is
+not installed. **Known gap:** the project signs no releases, so kiwi-fox can
+check only the checksum.
 
 A Camoufox profile never starts without its fingerprint. kiwi-fox installs and
 starts an engine only if it can tell that the engine reads the fingerprint:
@@ -78,9 +79,9 @@ browser's settings.
 
 For the other builds it also sets DuckDuckGo as the default search. It adds
 Firefox's GPU probe
-helpers from Mozilla's servers, which the
-[hardware rendering check](install.md#hardware-rendering) uses. These commands show or
-change that state:
+helpers, which the [hardware rendering check](install.md#hardware-rendering)
+uses. They come from Mozilla's own Firefox download, whose signature is
+checked. These commands show or change that state:
 
 ```bash
 kiwi-fox engine tweaks              # which tweaks are applied
@@ -216,5 +217,7 @@ What it does then is a preference:
 | `auto` | Install it by itself | It installs the release. |
 | `off` | Do nothing | Nothing. |
 
-`kiwi-fox engine check` looks now. Installing a release never removes an older
+`kiwi-fox engine check` looks now. When a publisher cannot be reached, it says
+so and when it last had an answer, and ends with an error; kiwi-fox asks again
+after an hour. Installing a release never removes an older
 version, and an installed release does not move a Camoufox profile to it.

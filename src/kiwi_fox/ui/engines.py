@@ -39,6 +39,17 @@ def _alert(parent, heading: str, body: str) -> None:
 
 
 # ------------------------------------------------------------------- dialog
+def _not_reached(engine: str) -> str:
+    """Said over a list that could not be refreshed, so an old one is not read as new."""
+    last = ev.looked(engine)
+    if not last.error:
+        return ""
+    if not last.at:
+        return "Its publisher could not be reached: only what is installed is listed."
+    when = GLib.DateTime.new_from_unix_local(int(last.at)).format("%-d %B %H:%M")
+    return f"Its publisher could not be reached. This list is from {when}."
+
+
 class EnginesDialog(Adw.Dialog):
     """Every version of each engine: installed or not, who uses it, Install and
     Remove; older releases behind an expander; Camoufox's search repair per
@@ -106,6 +117,7 @@ class EnginesDialog(Adw.Dialog):
         self._rows = []
         for engine, (rels, have, users, newest) in data.items():
             group = self.groups[engine]
+            group.set_description(_not_reached(engine))
             default = ev.default_for(engine)
             current = [r for r in rels if r.version in have or r.version == newest]
             if not current and rels:
@@ -293,6 +305,7 @@ class EnginesPage(Adw.PreferencesPage):
         self._built = []
         for engine, (have, users, newest) in data.items():
             group = self.groups[engine]
+            group.set_description(_not_reached(engine))
 
             def add(row, group=group):
                 group.add(row)

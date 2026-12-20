@@ -15,6 +15,7 @@ are separated out so they can be tested without the network.
 from __future__ import annotations
 
 import json
+import os
 import shutil
 import subprocess
 import tempfile
@@ -22,7 +23,7 @@ import urllib.request
 from pathlib import Path
 
 from .. import paths
-from . import arch
+from . import arch, place
 
 # Mozilla's version index and the per-release artifact layout.
 VERSIONS_JSON = "https://product-details.mozilla.org/1.0/firefox_versions.json"
@@ -223,24 +224,28 @@ def _safe_extract(tar_path: Path, staging: Path) -> None:
             tf.extractall(staging, members=members)  # noqa: S202
 
 
-def fetch(
-    version: str | None = None,
-    *,
-    force: bool = False,
-    progress=None,
-) -> Path:
-    """Download, verify and install Firefox <version> (or the current release)."""
+def _download(url: str, dest: Path, progress=None, timeout: int = 300) -> None:
+    dest.parent.mkdir(parents=True, exist_ok=True)
+    tmp = dest.with_name(f".{dest.name}.{os.getpid()}.part")
+    try:
+        with urllib.request.urlopen(url, timeout=timeout) as resp, tmp.open("wb") as out:  # noqa: S310
+            total = int(resp.headers.get("Content-Length") or 0)
+            done = 0
+            while chunk := resp.read(1 << 20):
+                out.write(chunk)
+                done += len(chunk)
+                if progress:
+                    progress(done, total)
+        tmp.replace(dest)
+    finally:
+        tmp.unlink(missing_ok=True)
+
+
+def signed_sums(ver: str) -> str:
+    """The release's SHA512SUMS, verified against the pinned Mozilla key. It lists
+    every file of the release: the browser, and the language packs."""
     if shutil.which("gpg") is None or shutil.which("gpgv") is None:
-        raise FetchError("gpg and gpgv are required to verify the Firefox download")
-    ver = discover(version)
-    dest = target_dir(ver)
-    if (dest / BINARY).exists() and not force:
-        return dest
-
-    cache = paths.cache_dir()
-    cache.mkdir(parents=True, exist_ok=True)
-    tar_path = cache / f"firefox-{ver}.tar.xz"
-
+        raise FetchError("gpg and gpgv are required to verify a download of Mozilla's")
     with tempfile.TemporaryDirectory() as td:
         work = Path(td)
         key_bytes = _get(KEY_URL.format(v=ver))
@@ -251,45 +256,59 @@ def fetch(
             )
         keyring = work / "moz.gpg"
         _keyring_from(key_bytes, keyring)
-
         sums = work / "SHA512SUMS"
         sums_asc = work / "SHA512SUMS.asc"
         sums.write_bytes(_get(SHA512SUMS.format(v=ver)))
         sums_asc.write_bytes(_get(SHA512SUMS_ASC.format(v=ver)))
         if not gpgv_ok(keyring, sums_asc, sums):
             raise FetchError("SHA512SUMS signature did not verify against the pinned key")
+        return sums.read_text()
 
-        want = sha512_for(sums.read_text(), TARBALL_PATH.format(v=ver))
-        if not want:
-            raise FetchError(f"SHA512SUMS has no line for {TARBALL_PATH.format(v=ver)}")
 
-        if not tar_path.exists() or force or sha512_of(tar_path) != want:
-            tmp = tar_path.with_suffix(".part")
-            with urllib.request.urlopen(TARBALL.format(v=ver), timeout=300) as resp:  # noqa: S310
-                total = int(resp.headers.get("Content-Length") or 0)
-                done = 0
-                with tmp.open("wb") as out:
-                    while chunk := resp.read(1 << 20):
-                        out.write(chunk)
-                        done += len(chunk)
-                        if progress:
-                            progress(done, total)
-            tmp.replace(tar_path)
-        if sha512_of(tar_path) != want:
-            tar_path.unlink(missing_ok=True)
-            raise FetchError("firefox tarball SHA-512 did not match SHA512SUMS")
+def verified(ver: str, path: str, dest: Path, *, sums: str | None = None, progress=None) -> Path:
+    """The release's file `path` at `dest`: the one there when it is what Mozilla
+    signed, else downloaded; never one that is not."""
+    sums = sums if sums is not None else signed_sums(ver)
+    want = sha512_for(sums, path)
+    if not want:
+        raise FetchError(f"SHA512SUMS has no line for {path}")
+    if not dest.exists() or sha512_of(dest) != want:
+        _download(f"{RELEASE_BASE.format(v=ver)}/{path}", dest, progress)
+        if sha512_of(dest) != want:
+            dest.unlink(missing_ok=True)
+            raise FetchError(f"{path.rsplit('/', 1)[-1]}: SHA-512 did not match SHA512SUMS")
+    return dest
 
-        staging = dest.with_suffix(".incoming")
-        shutil.rmtree(staging, ignore_errors=True)
-        _safe_extract(tar_path, staging)
+
+def release_tarball(ver: str, *, progress=None) -> Path:
+    """Mozilla's tarball of `ver` for this machine, verified, in the cache."""
+    return verified(
+        ver,
+        TARBALL_PATH.format(v=ver),
+        paths.cache_dir() / f"firefox-{ver}.tar.xz",
+        progress=progress,
+    )
+
+
+def fetch(
+    version: str | None = None,
+    *,
+    force: bool = False,
+    progress=None,
+) -> Path:
+    """Download, verify and install Firefox <version> (or the current release)."""
+    ver = discover(version)
+    dest = target_dir(ver)
+    if (dest / BINARY).exists() and not force:
+        return dest
+    with place.staging(dest) as staging:
+        if (dest / BINARY).exists() and not force:
+            return dest  # another process installed it meanwhile
+        _safe_extract(release_tarball(ver, progress=progress), staging)
         bundle = staging / "firefox"
         if not (bundle / BINARY).exists():
-            shutil.rmtree(staging, ignore_errors=True)
             raise FetchError("tarball did not contain a firefox binary")
         write_policies(bundle)
-        paths.engines_dir().mkdir(parents=True, exist_ok=True)
-        shutil.rmtree(dest, ignore_errors=True)
-        bundle.replace(dest)
-        shutil.rmtree(staging, ignore_errors=True)
-        (dest / ".version").write_text(ver + "\n")
+        (bundle / ".version").write_text(ver + "\n")
+        place.activate(bundle, dest)
     return dest

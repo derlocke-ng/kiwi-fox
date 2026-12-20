@@ -6,6 +6,7 @@ import argparse
 import json
 import os
 import sys
+import time
 
 from kiwi_proxy import dns, exits, gateway, podman, providers
 from kiwi_proxy import endpoint as proxy
@@ -765,7 +766,10 @@ def cmd_engine(a: argparse.Namespace) -> int:
 
     if a.engine_cmd == "check":
         found = engine_versions.news(force=True)
-        if not found.news:
+        for engine, last in found.failed.items():
+            known = time.strftime("%-d %B %H:%M", time.localtime(last.at)) if last.at else "never"
+            _p(f"{TITLES[engine]}: could not check ({last.error}); last checked: {known}")
+        if not found.news and not found.failed:
             _p("every engine you use is on its newest release")
         for item in found.news:
             if item.installed:
@@ -776,7 +780,7 @@ def cmd_engine(a: argparse.Namespace) -> int:
                 _p(
                     f"{TITLES[item.engine]} {item.version} is out: kiwi-fox engine fetch --engine {item.engine} {item.version}"
                 )
-        return 0
+        return 1 if found.failed or any(item.error for item in found.news) else 0
 
     if a.engine_cmd == "use":
         profile = store.resolve_ref(a.ref)

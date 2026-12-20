@@ -6,7 +6,13 @@ const safe = (fn, fallback = null) => { try { return fn(); } catch (e) { return 
 // safe() cannot catch a rejected promise: fn() returns before it rejects, so the
 // await threw, collect() rejected, and nothing was ever reported. Async callers
 // must use this instead.
-const asafe = async (fn, fallback = null) => { try { return await fn(); } catch (e) { return fallback; } };
+// Nothing may wait for ever: a browser keeps its device list back, without an error,
+// for as long as its window is not the one in front.
+const PATIENCE = 10000;
+const asafe = async (fn, fallback = null) => {
+  const late = new Promise((res) => setTimeout(() => res(fallback), PATIENCE));
+  try { return await Promise.race([fn(), late]); } catch (e) { return fallback; }
+};
 
 function glInfo(kind) {
   const c = document.createElement("canvas");
@@ -161,6 +167,7 @@ function mathPrecision() {
   return f.map((n) => Number(n.toPrecision(14))).join(",");
 }
 
+const RUN = (new URLSearchParams(location.search).get("run") || "").replace(/[^0-9a-f]/g, "");
 const SKIP = new Set((new URLSearchParams(location.search).get("skip") || "").split(",").filter(Boolean));
 const want = (name) => !SKIP.has(name);
 
@@ -189,6 +196,7 @@ async function collect() {
     outer: [outerWidth, outerHeight], inner: [innerWidth, innerHeight],
     screenXY: [screenX, screenY],
   };
+  d.focused = document.hasFocus();
   d.intl = {
     timeZone: safe(() => Intl.DateTimeFormat().resolvedOptions().timeZone),
     locale: safe(() => Intl.DateTimeFormat().resolvedOptions().locale),
@@ -242,6 +250,7 @@ async function collect() {
         .map((t) => `${t.split(";")[0].split("/")[1]}:${v.canPlayType(t) || "no"}`).join(",");
     }),
   };
+  d.focused = d.focused || document.hasFocus();
   d.speech = await asafe(() => new Promise((res) => {
     const grab = () => res((speechSynthesis.getVoices() || []).map((v) => v.name).slice(0, 12));
     const vs = speechSynthesis.getVoices();
@@ -273,7 +282,7 @@ async function collect() {
 function send(d) {
   try { document.getElementById("out").textContent = JSON.stringify(d, null, 1); } catch (e) {}
   // GET keeps the server trivial; split if it ever exceeds a sane URL length.
-  new Image().src = "/report?" + encodeURIComponent(JSON.stringify(d));
+  new Image().src = "/report/" + RUN + "?" + encodeURIComponent(JSON.stringify(d));
 }
 
 // Always report. A silent failure here is indistinguishable from a browser that

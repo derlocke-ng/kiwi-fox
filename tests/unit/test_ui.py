@@ -606,6 +606,21 @@ def test_the_engines_dialog_lists_versions_and_older_ones_behind_an_expander(mon
     assert expanders and "156.0.1" in expanders[0].get_subtitle()
 
 
+def test_a_list_that_could_not_be_refreshed_says_so(monkeypatch, tmp_path):
+    from kiwi_fox.core import engine_versions as ev
+    from kiwi_fox.ui.engines import EnginesDialog, EnginesPage
+
+    _engines(monkeypatch, tmp_path)
+    looks = {"firefox": ev.Looked(0, "offline"), "librewolf": ev.Looked(1766200000, "offline")}
+    monkeypatch.setattr(ev, "looked", lambda e: looks.get(e, ev.Looked(1766200000, "")))
+    dialog, page = EnginesDialog(), EnginesPage(lambda: None)
+    _pump_until(lambda: dialog._rows and page._built)
+    for shown in (dialog, page):
+        assert "only what is installed" in shown.groups["firefox"].get_description()
+        assert "This list is from" in shown.groups["librewolf"].get_description()
+        assert not shown.groups["camoufox"].get_description()
+
+
 def test_a_profile_is_pinned_and_follows_again(monkeypatch, tmp_path):
     from kiwi_fox.core import engine_versions as ev
     from kiwi_fox.core import store
