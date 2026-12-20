@@ -364,3 +364,21 @@ def test_new_keeps_the_appearance_for_tor_browser(capsys):
         == 0
     )
     assert store.find_by_name("tb-dark").appearance == "dark"
+
+
+def test_tor_browser_signs_in_to_the_control_filter_as_its_profile(monkeypatch):
+    """Other browsers and boxes on the exit reach the filter too (kiwi-proxy 0.33)."""
+    from kiwi_proxy import selection
+
+    p = _tb_profile()
+    monkeypatch.setattr(selection, "wants_control", lambda ex: True)
+    monkeypatch.setattr(
+        selection, "member_password", lambda ex, member: f"{member}.proof", raising=False
+    )
+    env = TorBrowser().env(p)
+    assert bytes.fromhex(env["TOR_CONTROL_PASSWD"]).decode() == f"{TB_ID}.proof"
+    assert env["TOR_CONTROL_PORT"] == "9151"
+    monkeypatch.delattr(selection, "member_password")
+    assert bytes.fromhex(TorBrowser().env(p)["TOR_CONTROL_PASSWD"]) == b"kiwi", (
+        "an older kiwi-proxy"
+    )

@@ -166,6 +166,8 @@ kiwi-fox run anon
 - **New Identity and the circuit display work.** With kiwi-proxy 0.10 or
   newer, the browser reaches the exit's Tor control port through a filter in
   the gateway. With an older kiwi-proxy, it runs without a control port.
+  It signs in there as its profile, so nothing else on the exit can ask for its
+  open sites or its onion-site keys.
 - **DNS is resolved at the exit**, so `.onion` addresses work.
 - **It needs a Tor exit that passes SOCKS credentials through.** kiwi-proxy
   makes new Tor exits like that by default. A Tor Browser profile cannot run

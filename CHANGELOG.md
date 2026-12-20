@@ -1,5 +1,12 @@
 # Changelog
 
+## Unreleased
+
+- **Tor Browser's open sites and onion-site keys are its own.** It signs in to the
+  exit's control port as its profile. Other browsers and boxes on the same exit
+  could ask there for both (with kiwi-proxy 0.33).
+
+
 ## 0.23.0
 
 - **Language packs and GPU probe helpers are checked against Mozilla's signature**,

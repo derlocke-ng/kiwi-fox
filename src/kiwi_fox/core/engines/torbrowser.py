@@ -34,13 +34,18 @@ CONTROL_PORT = "9151"
 def _tor_control(profile: Profile) -> dict[str, str]:
     """Tor Browser on its exit's own Tor through the gateway's control filter, when
     the exit has one (kiwi-proxy 0.10); otherwise proxy-only (no control port),
-    as before. The filter authenticates to Tor itself: the password here is a
-    placeholder it ignores."""
+    as before. The filter signs in to Tor itself; the password here tells it which
+    profile asks: only Tor Browser then gets the sites' circuits and onion-site keys,
+    and only its own keys, not whatever else joined the exit (kiwi-proxy 0.33; an
+    older one ignores it)."""
+    password = ""
     try:
         from kiwi_proxy import exits, selection
 
         ex = exits.load(profile.exit) if profile.exit else None
         has = ex is not None and hasattr(selection, "wants_control") and selection.wants_control(ex)
+        if has and hasattr(selection, "member_password"):
+            password = selection.member_password(ex, profile.id)
     except Exception:  # noqa: BLE001 - no exit, an older kiwi-proxy
         has = False
     if not has:
@@ -49,7 +54,9 @@ def _tor_control(profile: Profile) -> dict[str, str]:
         "TOR_SKIP_LAUNCH": "1",
         "TOR_CONTROL_HOST": "127.0.0.1",
         "TOR_CONTROL_PORT": CONTROL_PORT,
-        "TOR_CONTROL_PASSWD": "kiwi",
+        # Tor Browser takes it in double quotes or as hex digits, and makes one up
+        # when it is neither.
+        "TOR_CONTROL_PASSWD": (password or "kiwi").encode().hex(),
     }
 
 
