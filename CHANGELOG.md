@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.23.0
 
 - **Language packs and GPU probe helpers are checked against Mozilla's signature**,
   as Firefox itself is. They were taken as downloaded. A language pack from
