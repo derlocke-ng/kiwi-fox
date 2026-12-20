@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.22.0
 
 - **A proxy that is gone never turns into "No proxy".** Editing a profile whose proxy
   was removed preselected no proxy, and saving sent it out directly. It is now
