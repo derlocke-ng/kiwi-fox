@@ -24,7 +24,7 @@ import urllib.request
 from dataclasses import dataclass, field
 from pathlib import Path
 
-from . import paths, settings, store
+from . import inside, paths, settings, store
 from .engines import TITLES, firefox_fetch, installed_versions, librewolf_fetch, torbrowser_fetch
 from .engines import fetch as camoufox_fetch
 from .models import Profile
@@ -298,9 +298,9 @@ def move(profile: Profile, version: str) -> tuple[list[str], list[str]]:
 def downgrading(profile: Profile, version: str) -> bool:
     """The profile's browser data was last used by a newer version than this one
     (Firefox then refuses it unless told to allow the downgrade)."""
-    ini = paths.profile_dir(profile.id) / "browser-data" / "compatibility.ini"
+    data = paths.profile_dir(profile.id) / "browser-data"
     try:
-        for line in ini.read_text().splitlines():
+        for line in inside.read(data, "compatibility.ini").decode(errors="replace").splitlines():
             if line.startswith("LastVersion="):
                 last = line.split("=", 1)[1].split("_", 1)[0]
                 return key(last)[:3] > key(version)[:3]

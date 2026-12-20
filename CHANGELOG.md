@@ -1,5 +1,21 @@
 # Changelog
 
+## Unreleased
+
+- **A proxy that is gone never turns into "No proxy".** Editing a profile whose proxy
+  was removed preselected no proxy, and saving sent it out directly. It is now
+  shown as gone, and nothing is saved before you choose.
+- **A snapshot is checked before it moves in:** a newer Kiwi Fox's, another
+  profile's, or one that does not read is refused, and the profile here stays as
+  it was. An id or an engine version that is a path is never taken.
+- **What Kiwi Fox writes into a browser's folder never follows a link** the browser
+  put there.
+- A line break in a name or a tag cannot add a line to the app-grid entry.
+- The question before deleting a profile says how many downloaded files go with it.
+- **An interrupted update leaves the program working.** New files are put beside the
+  installed ones, tried, and swapped in one step. Before, a full disk or a
+  shutdown during an update left a command that did not start.
+
 ## 0.21.1
 
 - **Restoring a profile can no longer lose downloads.** If it failed halfway, the

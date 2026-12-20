@@ -83,6 +83,12 @@ def _icon(profile: Profile) -> str:
     return icons.shown_icon(profile)
 
 
+def _one_line(text: str) -> str:
+    """One line of the entry stays one: a name, a tag or an exit's label with a line
+    break in it would start a key of its own, Exec= for one."""
+    return "".join(c if c.isprintable() else " " for c in text)
+
+
 def render_entry(profile: Profile, describe: str) -> str:
     """The entry: the profile's name, the Kiwi Fox icon, `kiwi-fox run <id>`, and a
     Stop action. `describe` is the browser and the proxy, for the comment."""
@@ -112,7 +118,7 @@ def render_entry(profile: Profile, describe: str) -> str:
         f"Exec={cmd} stop {profile.id}",
         "",
     ]
-    return "\n".join(lines)
+    return "\n".join(_one_line(line) for line in lines)
 
 
 def sync_entry(profile: Profile, describe: str) -> bool:

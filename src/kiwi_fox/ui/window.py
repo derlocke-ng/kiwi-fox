@@ -638,6 +638,11 @@ class Window(Adw.ApplicationWindow):
                 "Its browser data are removed. Logins tied to this profile will be lost. "
                 "A proxy kiwi-fox made for it alone goes too; one made in kiwi-proxy stays."
             )
+        if count := store.downloads(profile.id):
+            body += (
+                f"\n\nIts {count} downloaded file{'s go' if count != 1 else ' goes'} too. Copy "
+                "what you want to keep first."
+            )
         dialog = Adw.AlertDialog(heading=f"Delete {profile.name}?", body=body)
         dialog.add_response("cancel", "Cancel")
         dialog.add_response("delete", "Delete")

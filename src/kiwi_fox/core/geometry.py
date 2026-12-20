@@ -10,7 +10,7 @@ from __future__ import annotations
 import json
 from pathlib import Path
 
-from . import paths
+from . import inside, paths
 from .fingerprint import windows11 as w11
 from .models import Fingerprint, Profile
 
@@ -20,7 +20,7 @@ XULSTORE_KEY = "chrome://browser/content/browser.xhtml"
 def remembered(data_dir: Path) -> tuple[int, int] | None:
     """The size Firefox saved when the window was last resized, if any."""
     try:
-        saved = json.loads((data_dir / "xulstore.json").read_text())[XULSTORE_KEY]["main-window"]
+        saved = json.loads(inside.read(data_dir, "xulstore.json"))[XULSTORE_KEY]["main-window"]
         size = int(float(saved["width"])), int(float(saved["height"]))
     except (OSError, ValueError, KeyError, TypeError):
         return None
@@ -55,17 +55,16 @@ def prepare(profile: Profile, fp: Fingerprint, data_dir: Path | None = None) -> 
     if not w11.engine_sizes_window(fp.engine_version):
         return
     (width, height), _how = opening_size(profile, fp)
-    path = (data_dir or paths.profile_dir(profile.id) / "browser-data") / "xulstore.json"
+    data = data_dir or paths.profile_dir(profile.id) / "browser-data"
     try:
-        store = json.loads(path.read_text())
+        store = json.loads(inside.read(data, "xulstore.json"))
     except (OSError, ValueError):
         store = {}
     if not isinstance(store, dict):
         store = {}
     window = store.setdefault(XULSTORE_KEY, {}).setdefault("main-window", {})
     window.update({"width": str(width), "height": str(height), "sizemode": "normal"})
-    path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text(json.dumps(store, indent=1))
+    inside.write(data, "xulstore.json", json.dumps(store, indent=1))
 
 
 def describe(profile: Profile, fp: Fingerprint) -> str:

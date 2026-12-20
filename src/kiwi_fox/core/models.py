@@ -8,7 +8,7 @@ fields; it is re-exported here so profile.json and every import keep working.
 from __future__ import annotations
 
 import datetime as dt
-from typing import Literal
+from typing import Annotated, Literal
 
 from kiwi_proxy.models import (
     ContainerSpec,
@@ -20,7 +20,7 @@ from kiwi_proxy.models import (
     ProviderRecord,
     ProviderStatus,
 )
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, StringConstraints
 
 __all__ = [
     "AudioBlock",
@@ -50,6 +50,12 @@ GpuTier = Literal["integrated", "mid", "high"]
 # values, Tor Browser its own uniform crowd. Only camoufox profiles have a
 # fingerprint; see store.create.
 EngineName = Literal["camoufox", "firefox", "librewolf", "torbrowser"]
+
+
+# An id and an engine version name folders and containers on this machine, and can
+# come from a snapshot somebody else wrote: one name each, never a path.
+Ident = Annotated[str, StringConstraints(pattern=r"^[A-Za-z0-9][A-Za-z0-9_-]{0,99}$")]
+Version = Annotated[str, StringConstraints(pattern=r"^[0-9][0-9A-Za-z._+-]{0,39}$")]
 
 
 class Strict(BaseModel):
@@ -109,7 +115,7 @@ class Fingerprint(Strict):
     # store none. Narrowed to the literal so a stray value cannot select another
     # engine, and so existing files (which all carry "camoufox") still load.
     engine: Literal["camoufox"] = "camoufox"
-    engine_version: str
+    engine_version: Version
     build_id: str
     form_factor: FormFactor
 
@@ -139,7 +145,7 @@ class Fingerprint(Strict):
 
 
 class Profile(Strict):
-    id: str
+    id: Ident
     name: str
     created: dt.datetime
     last_used: dt.datetime | None = None
@@ -151,11 +157,11 @@ class Profile(Strict):
     # For firefox/torbrowser: which installed version to run, or None to follow
     # the newest installed (right for Tor Browser — security updates, and the
     # crowd is the current release). camoufox pins its version in the fingerprint.
-    engine_version: str | None = None
+    engine_version: Version | None = None
     # The kiwi-proxy exit this profile's traffic leaves through, by id — a proxy
     # the user defined there, shared with every other profile and tool on it — or
     # None: no proxy, the browser on this machine's own connection.
-    exit: str | None = None
+    exit: Ident | None = None
     # Until 0.3 a profile carried its endpoint and DNS itself and owned one exit
     # under its own id. Read once by store.load, which migrates; never written.
     endpoint: Endpoint | None = Field(default=None, exclude=True)

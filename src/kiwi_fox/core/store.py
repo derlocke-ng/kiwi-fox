@@ -17,6 +17,7 @@ from __future__ import annotations
 import contextlib
 import datetime as dt
 import json
+import os
 import typing
 import uuid
 from dataclasses import dataclass
@@ -112,7 +113,7 @@ def normalize_tags(values: list[str]) -> list[str]:
     seen: set[str] = set()
     for value in values:
         for raw in value.split(","):
-            tag = raw.strip().lstrip("#").strip()
+            tag = " ".join(raw.split()).lstrip("#").strip()
             if tag and tag.lower() not in seen:
                 seen.add(tag.lower())
                 out.append(tag)
@@ -406,6 +407,38 @@ def _migrate(profile: Profile) -> Profile:
     return profile
 
 
+def check_staged(folder: Path, profile_id: str) -> Profile:
+    """The profile in `folder` (an unpacked snapshot), when it can take the place of
+    profile `profile_id`; StoreError otherwise. Nothing is written or moved: what this
+    Kiwi Fox cannot read, or what is another profile than it says, stays outside."""
+    from pydantic import ValidationError
+
+    if folder.is_symlink() or not (folder / "profile.json").is_file():
+        raise StoreError("the snapshot holds no profile")
+    if any(p.is_symlink() for p in folder.iterdir()):
+        raise StoreError("the snapshot holds links where a profile has files; not restored")
+    try:
+        profile = Profile.model_validate_json((folder / "profile.json").read_text())
+        if profile.engine == "camoufox":
+            Fingerprint.model_validate_json((folder / "fingerprint.json").read_text())
+    except ValidationError as exc:
+        unknown = [
+            ".".join(map(str, e["loc"])) for e in exc.errors() if e["type"] == "extra_forbidden"
+        ]
+        if unknown:
+            raise StoreError(
+                "the snapshot was made by a newer Kiwi Fox (it has "
+                f"{', '.join(unknown)}): update Kiwi Fox on this device, then restore it"
+            ) from None
+        fields = ", ".join(dict.fromkeys(".".join(map(str, e["loc"])) for e in exc.errors()))
+        raise StoreError(f"the snapshot's profile does not read here: {fields}") from None
+    except (OSError, ValueError) as exc:
+        raise StoreError(f"the snapshot's profile does not read: {type(exc).__name__}") from None
+    if profile.id != profile_id:
+        raise StoreError("the snapshot holds a different profile than it says")
+    return profile
+
+
 def load_fingerprint(profile_id: str) -> Fingerprint:
     path = paths.profile_dir(profile_id) / "fingerprint.json"
     if not path.exists():
@@ -452,6 +485,17 @@ def resolve_ref(ref: str) -> Profile:
     if not matches:
         raise StoreError(f"no profile matches {ref!r}")
     raise StoreError(f"{ref!r} is ambiguous: {[p.name for p in matches]}")
+
+
+def downloads(profile_id: str) -> int:
+    """How many files the user saved with this profile: in its downloads folder, and
+    in ~/Downloads inside the browser. Deleting the profile deletes them."""
+    pdir = paths.profile_dir(profile_id)
+    return sum(
+        len(files)
+        for folder in (pdir / "downloads", pdir / "browser-data" / "Downloads")
+        for _root, _dirs, files in os.walk(folder)
+    )
 
 
 def delete(profile_id: str, *, purge: bool = False) -> None:

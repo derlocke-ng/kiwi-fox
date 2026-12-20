@@ -71,6 +71,8 @@ def exit_choice_label(ex) -> str:
 
 
 NO_PROXY = "No proxy — this machine's own connection"
+LOST_PROXY = "Not available any more — choose one"
+CHOOSE_PROXY = "Its proxy is gone from Kiwi Proxy. Choose another, or no proxy."
 
 
 PROXY_APP_ID = "eu.kiwinetwork.KiwiProxy"
@@ -81,13 +83,18 @@ class ExitPicker:
     the list is what `kiwi-proxy list` shows, and making or changing one is done
     there (the Kiwi Proxy app opens from here), never in kiwi-fox — one place a
     proxy is defined, shared by every profile on it. Tor Browser is held to exits
-    on the tor module and cannot run without one."""
+    on the tor module and cannot run without one.
+
+    A choice that is gone (the exit was removed) is shown as gone and is no choice:
+    `undecided`, and nothing is saved. It never turns into another exit, and least of
+    all into no proxy, which would send the profile out directly."""
 
     def __init__(self, group: Adw.PreferencesGroup, host: Adw.Dialog, *, on_change=None) -> None:
         self._host = host
         self._on_change = on_change
         self._engine = "camoufox"
         self._exits: list = []
+        self._lost: str | None = None  # the id of a choice that is gone
         self.row = Adw.ComboRow(title="Proxy")
         self.row.set_subtitle_lines(0)
         refresh = Gtk.Button(
@@ -137,27 +144,39 @@ class ExitPicker:
         is the point — and no proxy only when there is none to take, or when it is
         asked for (`select(None)`)."""
         had_choice = bool(self._exits) or not self.allows_none
-        wanted = self.selected_id if select == "keep" else select
+        wanted = (self._lost or self.selected_id) if select == "keep" else select
         self._exits = self._candidates()
-        labels = [exit_choice_label(e) for e in self._exits]
-        if self.allows_none:
-            labels.insert(0, NO_PROXY)
-        self.row.set_model(Gtk.StringList.new(labels or ["(no exit yet)"]))
-        self.row.set_sensitive(bool(labels))
         if select == "keep" and wanted is None and not had_choice and self._exits:
             wanted = self._exits[0].id
         self.select(wanted)
-        self._changed()
 
     def set_engine(self, engine: str) -> None:
-        if engine != self._engine:
-            self._engine = engine
-            self.reload()
+        if engine == self._engine:
+            return
+        self._engine = engine
+        chosen = self.selected_id if self._lost is None else None
+        if chosen and engine == "torbrowser" and exits.exists(chosen):
+            # Still there, only not one Tor Browser can use: the first that is.
+            found = self._candidates()
+            if found and chosen not in [e.id for e in found]:
+                chosen = found[0].id
+                self.reload(select=chosen)
+                return
+        self.reload()
 
     # ------------------------------------------------------------ selection
     @property
+    def undecided(self) -> bool:
+        """The choice is gone and no other was made."""
+        return self._lost is not None and self.row.get_selected() == self._lost_index
+
+    @property
+    def _lost_index(self) -> int:
+        return len(self._exits) + (1 if self.allows_none else 0)
+
+    @property
     def selected(self):
-        """The chosen exit, or None for no proxy."""
+        """The chosen exit, or None for no proxy (or no choice: see `undecided`)."""
         if not self._exits:
             return None
         index = self.row.get_selected() - (1 if self.allows_none else 0)
@@ -169,12 +188,21 @@ class ExitPicker:
         return ex.id if ex else None
 
     def select(self, exit_id: str | None) -> None:
+        """Choose an exit, or None for no proxy. One that is not in the list is kept
+        as a lost choice, shown as such."""
         offset = 1 if self.allows_none else 0
-        for i, ex in enumerate(self._exits):
-            if ex.id == exit_id:
-                self.row.set_selected(i + offset)
-                return
-        self.row.set_selected(0)
+        index = next((i + offset for i, ex in enumerate(self._exits) if ex.id == exit_id), None)
+        self._lost = exit_id if exit_id and index is None else None
+        labels = [NO_PROXY] if self.allows_none else []
+        labels += [exit_choice_label(e) for e in self._exits]
+        if self._lost:
+            index = self._lost_index
+            if labels:  # with nothing to choose from, "no exit yet" says it
+                labels.append(LOST_PROXY)
+        self.row.set_model(Gtk.StringList.new(labels or ["(no exit yet)"]))
+        self.row.set_sensitive(bool(labels))
+        self.row.set_selected(index or 0)
+        self._changed()
 
     def _changed(self, *_args) -> None:
         ex = self.selected
@@ -188,7 +216,9 @@ class ExitPicker:
             self.row.set_subtitle("")
         else:
             self.note.set_visible(False)
-            if ex is None:
+            if self.undecided:
+                self.row.set_subtitle(CHOOSE_PROXY if self.allows_none else "Choose another.")
+            elif ex is None:
                 self.row.set_subtitle("")
             else:
                 used = len(store.profiles_on(ex.id))
@@ -598,7 +628,7 @@ class NewProfileDialog(Adw.Dialog):
         if button is None:
             return  # the picker reports its first state before the header exists
         blocked = self.engine == "torbrowser" and self.exits.selected is None
-        button.set_sensitive(not blocked)
+        button.set_sensitive(not blocked and not self.exits.undecided)
 
     def _say(self, text: str) -> None:
         self.status_label.set_text(text)
@@ -615,6 +645,10 @@ class NewProfileDialog(Adw.Dialog):
             return
         engine = self.engine
         ex = self.exits.selected
+        if self.exits.undecided or (ex and not exits.exists(ex.id)):
+            self.exits.reload()
+            self._say(CHOOSE_PROXY)
+            return
         if engine == "torbrowser":
             try:
                 store.check_tor_exit(ex)
@@ -787,10 +821,6 @@ class ProfileEditor(Adw.Dialog):
         self.exits = ExitPicker(group, self)
         self.exits.set_engine(engine)
         self.exits.select(profile.exit)
-        if profile.exit and not exits.exists(profile.exit):
-            self._lost_exit = True
-        else:
-            self._lost_exit = False
         self.appearance_row = _combo(
             "Appearance",
             [label for _key, label in APPEARANCES],
@@ -868,8 +898,8 @@ class ProfileEditor(Adw.Dialog):
         self.status_label.add_css_class("dim-label")
         status.add(self.status_label)
         page.add(status)
-        if self._lost_exit:
-            self._say("Its proxy is gone from kiwi-proxy; pick another, or none.")
+        if self.exits.undecided:
+            self._say(CHOOSE_PROXY)
 
         header = Adw.HeaderBar(show_end_title_buttons=False, show_start_title_buttons=False)
         cancel = Gtk.Button(label="Cancel")
@@ -1094,6 +1124,9 @@ class ProfileEditor(Adw.Dialog):
             updates["user_agent"] = ua if ua and ua != new.ua else None
         updates["appearance"] = APPEARANCES[self.appearance_row.get_selected()][0]
         picked = self.exits.selected
+        if self.exits.undecided or (picked and not exits.exists(picked.id)):
+            self.exits.reload()  # gone while this dialog was open: shown as gone
+            return self._say(CHOOSE_PROXY)
         if profile.engine == "torbrowser":
             try:
                 store.check_tor_exit(picked)

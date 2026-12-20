@@ -1513,6 +1513,15 @@ def _ask_before_start(p: Profile, check) -> str:
         rel = check.relation
         if not (rel and rel.newer_elsewhere):
             return "asis"
+        if getattr(rel, "several", False):
+            _p(f"{p.name} has copies that differ: {rel.devices()}.")
+            _p(f"To use one: kiwi-fox snapshot history {p.name}, then restore it with --id.")
+            return _ask_tty(
+                "  [s] start as it is\n  [k] keep this device's (it becomes the newest)\n"
+                "  [c] cancel\nChoice [c]: ",
+                {"s": "asis", "k": "mine", "c": "cancel"},
+                "c",
+            )
         head = rel.head
         when = f"{head.device}, {snap.when_text(head.created)}"
         if rel.state == "diverged":
@@ -1554,8 +1563,9 @@ def _look_before_start(p: Profile, a: argparse.Namespace) -> Profile | None:
         _p("not started")
         return None
     if choice == "restore" and rel and rel.head:
-        p = profile_snapshots.restore(p.id, rel.head.id)
-        _p(f"restored {p.name} from {rel.head.device}")
+        head = rel.pick() if hasattr(rel, "pick") else rel.head  # kiwi-proxy 0.32
+        p = profile_snapshots.restore(p.id, head.id)
+        _p(f"restored {p.name} from {head.device}")
         if missing := profile_snapshots.missing_engine(p):
             _fail(
                 f"{p.name} needs {missing[0]} {missing[1]}: {profile_snapshots.fetch_hint(*missing)}"
@@ -1635,7 +1645,7 @@ def cmd_snapshot(a: argparse.Namespace) -> int:
             if here and rel.state == "same":
                 _p(f"{name} is the newest snapshot already")
                 return 0
-            sid = rel.head.id
+            sid = (rel.pick() if hasattr(rel, "pick") else rel.head).id  # kiwi-proxy 0.32
         if here and not a.yes:
             if not sys.stdin.isatty():
                 return _fail(f"{name} is on this device; restoring replaces it — pass --yes")

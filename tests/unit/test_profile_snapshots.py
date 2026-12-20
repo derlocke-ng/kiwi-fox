@@ -383,3 +383,102 @@ def test_a_restore_keeps_files_saved_in_the_browsers_home(tmp_path, monkeypatch,
     fox.restore(p.id, meta.id)
     assert saved.read_text() == "saved"
     assert not list(paths.profiles_dir().glob(".*.old-*"))
+
+
+# ------------------------------------------- a snapshot is checked before it moves in
+def _crafted(p, *, item=None, files=None, **changes):
+    """A snapshot of `p` as somebody else with the passphrase could write it."""
+    import json
+
+    doc = json.loads((paths.profile_dir(p.id) / "profile.json").read_text()) | changes
+    fingerprint = (paths.profile_dir(p.id) / "fingerprint.json").read_bytes()
+
+    def fill(tar):
+        fox.snap.add_bytes(tar, "profile/profile.json", json.dumps(doc).encode())
+        fox.snap.add_bytes(tar, "profile/fingerprint.json", fingerprint)
+        for info in files or ():
+            tar.addfile(info)
+
+    return fox.snap.take(
+        "profile", item or p.id, p.name, fill, extra={"exit": p.exit}, app="kiwi-fox"
+    )
+
+
+def _link(name, target):
+    info = tarfile.TarInfo(name)
+    info.type, info.linkname = tarfile.SYMTYPE, target
+    return info
+
+
+@pytest.mark.parametrize(
+    ("changes", "says"),
+    [
+        ({"id": "OTHER"}, "different profile"),
+        ({"id": "../../../home"}, "does not read here: id"),
+        ({"engine_version": "161.0.1/../../profiles/x"}, "does not read here: engine_version"),
+        ({"from_a_newer_version": 1}, "newer Kiwi Fox.*from_a_newer_version.*update"),
+    ],
+)
+def test_a_snapshot_that_is_not_this_profile_is_refused_whole(
+    tmp_path, monkeypatch, fp, changes, says
+):
+    device(tmp_path, monkeypatch, "lime")
+    fox.snap.setup(tmp_path / "shared", PASS)
+    p, _ex = make_profile(fp)
+    other = store.create("other", p.exit, fp)
+    if changes.get("id") == "OTHER":
+        changes = {"id": other.id, "name": "evil"}
+    meta = _crafted(p, **changes)
+    before = (paths.profile_dir(p.id) / "profile.json").read_bytes()
+    with pytest.raises(fox.RestoreError, match=says) as err:
+        fox.restore(p.id, meta.id)
+    assert "Nothing was changed" in str(err.value)
+    assert (paths.profile_dir(p.id) / "profile.json").read_bytes() == before
+    assert (paths.profile_dir(p.id) / "downloads" / "file.zip").is_file()
+    assert store.load(other.id).name == "other"
+
+
+@pytest.mark.parametrize("name", ["browser-data", "downloads"])
+def test_a_snapshot_with_links_for_folders_is_refused(tmp_path, monkeypatch, fp, name):
+    device(tmp_path, monkeypatch, "lime")
+    fox.snap.setup(tmp_path / "shared", PASS)
+    p, _ex = make_profile(fp)
+    meta = _crafted(p, files=[_link(f"profile/{name}", str(tmp_path))])
+    with pytest.raises(fox.RestoreError, match="links"):
+        fox.restore(p.id, meta.id)
+
+
+def test_a_profile_with_nearly_the_same_id_is_not_restored(tmp_path, monkeypatch, fp):
+    device(tmp_path, monkeypatch, "lime")
+    fox.snap.setup(tmp_path / "shared", PASS)
+    p, _ex = make_profile(fp)
+    twin = p.id[:8] + "-0000-4000-8000-000000000000"
+    meta = _crafted(p, item=twin, id=twin)
+    with pytest.raises(fox.RestoreError, match="nearly the same id"):
+        fox.restore(twin, meta.id)
+
+
+def test_files_with_two_names_come_back_under_both(tmp_path, monkeypatch, fp):
+    import os
+
+    device(tmp_path, monkeypatch, "lime")
+    fox.snap.setup(tmp_path / "shared", PASS)
+    p, _ex = make_profile(fp)
+    data = paths.profile_dir(p.id) / "browser-data"
+    (data / "one").write_text("same")
+    os.link(data / "one", data / "two")
+    meta = fox.take(p)
+    for n in ("one", "two"):
+        (data / n).unlink()
+    fox.restore(p.id, meta.id)
+    assert (data / "one").read_text() == (data / "two").read_text() == "same"
+
+
+def test_the_files_a_delete_takes_along_are_counted(tmp_path, monkeypatch, fp):
+    device(tmp_path, monkeypatch, "lime")
+    p, _ex = make_profile(fp)
+    n = store.downloads(p.id)
+    (paths.profile_dir(p.id) / "browser-data" / "Downloads" / "a.pdf").write_text("x")
+    (paths.profile_dir(p.id) / "downloads" / "sub").mkdir()
+    (paths.profile_dir(p.id) / "downloads" / "sub" / "b.pdf").write_text("x")
+    assert store.downloads(p.id) == n + 2

@@ -21,6 +21,7 @@ window, the command line or the app grid.
 from __future__ import annotations
 
 import contextlib
+import fnmatch
 import os
 import shutil
 import subprocess
@@ -31,7 +32,7 @@ from pathlib import Path
 
 from kiwi_proxy import endpoint, exits, gateway, podman, providers
 
-from . import desktop, geometry, paths, settings, store
+from . import desktop, geometry, inside, paths, settings, store
 from .engines import get_engine
 from .engines.camoufox import fontconfig_xml
 from .fingerprint import validate, validate_against
@@ -126,11 +127,8 @@ def write_user_js(
     from .engines.gecko import user_js
 
     engine = get_engine(profile.engine)
-    path = (data_dir or browser_data_dir(profile)) / "user.js"
-    path.parent.mkdir(parents=True, exist_ok=True)
     prefs = {**engine.prefs(fp, profile), **(extra or {})}  # type: ignore[attr-defined]
-    path.write_text(user_js(prefs))
-    return path
+    return inside.write(data_dir or browser_data_dir(profile), "user.js", user_js(prefs))
 
 
 def write_user_chrome(profile: Profile, fp: Fingerprint) -> Path:
@@ -144,13 +142,10 @@ def write_user_chrome(profile: Profile, fp: Fingerprint) -> Path:
     from .engines.camoufox import USER_CHROME_CSS
     from .engines.fetch import chrome_css_is_minimal, target_dir
 
-    path = paths.profile_dir(profile.id) / "browser-data" / "chrome" / "userChrome.css"
-    path.parent.mkdir(parents=True, exist_ok=True)
+    css = "/* engine chrome.css already neutralised; nothing to override */\n"
     if chrome_css_is_minimal(target_dir(fp.engine_version)):
-        path.write_text(USER_CHROME_CSS)
-    else:
-        path.write_text("/* engine chrome.css already neutralised; nothing to override */\n")
-    return path
+        css = USER_CHROME_CSS
+    return inside.write(browser_data_dir(profile), "chrome/userChrome.css", css)
 
 
 def install_langpack(profile: Profile, fp: Fingerprint, data_dir: Path | None = None) -> str | None:
@@ -161,23 +156,26 @@ def install_langpack(profile: Profile, fp: Fingerprint, data_dir: Path | None = 
     from .engines import fetch
     from .fingerprint import windows11 as w11
 
-    extensions = (data_dir or browser_data_dir(profile)) / "extensions"
+    data = data_dir or browser_data_dir(profile)
     build = w11.firefox_build(fp.locale) if profile.language == "local" else "en-US"
     wanted = None if build == "en-US" else f"langpack-{build}@firefox.mozilla.org.xpi"
-    if extensions.exists():
-        for stale in extensions.glob("langpack-*@firefox.mozilla.org.xpi"):
-            if stale.name != wanted:
-                stale.unlink()
+    for name in inside.names(data, "extensions"):
+        if fnmatch.fnmatch(name, "langpack-*@firefox.mozilla.org.xpi") and name != wanted:
+            inside.remove(data, f"extensions/{name}")
     if wanted is None:
         return None
     try:
         source = fetch.langpack(fp.engine_version, build)
     except fetch.RepairError as exc:
         return f"no {build} language pack, built-in page texts stay English ({exc})"
-    target = extensions / wanted
-    if not target.exists() or target.stat().st_size != source.stat().st_size:
-        extensions.mkdir(parents=True, exist_ok=True)
-        target.write_bytes(source.read_bytes())
+    # By content: the browser can write there, and this one runs as an extension.
+    pack = source.read_bytes()
+    try:
+        same = inside.read(data, f"extensions/{wanted}") == pack
+    except OSError:
+        same = False
+    if not same:
+        inside.write(data, f"extensions/{wanted}", pack)
     return None
 
 
@@ -207,10 +205,11 @@ def reset_toolbar_layout(profile: Profile) -> bool:
     `browser.uiCustomization.state`, so neutralising the CSS is not enough on an
     existing profile; the stale placement has to go.
     """
-    prefs = paths.profile_dir(profile.id) / "browser-data" / "prefs.js"
-    if not prefs.exists():
+    data = browser_data_dir(profile)
+    try:
+        lines = inside.read(data, "prefs.js").decode(errors="replace").splitlines(keepends=True)
+    except OSError:
         return False
-    lines = prefs.read_text(errors="replace").splitlines(keepends=True)
     kept, dropped = [], False
     for line in lines:
         if "browser.uiCustomization.state" in line:
@@ -221,7 +220,7 @@ def reset_toolbar_layout(profile: Profile) -> bool:
                 continue
         kept.append(line)
     if dropped:
-        prefs.write_text("".join(kept))
+        inside.write(data, "prefs.js", "".join(kept))
     return dropped
 
 

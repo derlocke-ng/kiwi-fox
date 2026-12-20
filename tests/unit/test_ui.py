@@ -567,7 +567,7 @@ def test_a_profile_with_a_lost_proxy_opens_and_says_so():
     exits.delete(p.exit)  # `kiwi-proxy rm lost-exit`
     ProfileDetails(store.load(p.id))
     editor = ProfileEditor(store.load(p.id))
-    assert "gone from kiwi-proxy" in editor.status_label.get_text()
+    assert "gone from Kiwi Proxy" in editor.status_label.get_text()
 
 
 def _engines(monkeypatch, tmp_path):
@@ -998,3 +998,63 @@ def test_with_no_exit_the_window_offers_a_free_one(monkeypatch):
     win.free_button.emit("clicked")
     _pump_until(lambda: added and not win.free_row.get_visible())
     assert added == [offer]
+
+
+# ----------------------------------------------- a proxy that is gone is no choice
+def _without(exit_id):
+    from kiwi_proxy import exits
+
+    exits.delete(exit_id)
+
+
+@pytest.mark.parametrize("others", [0, 1])
+def test_a_lost_proxy_never_turns_into_no_proxy(others):
+    from kiwi_fox.core import store
+    from kiwi_fox.ui.dialogs import ProfileEditor
+
+    if others:
+        _exit("another")
+    p = _plain("ff", "firefox")
+    gone = p.exit
+    _without(gone)
+    editor = ProfileEditor(p)
+    assert editor.exits.undecided and editor.exits.selected is None
+    assert "Not available" in editor.exits.row.get_selected_item().get_string()
+    editor.name_row.set_text("renamed")
+    editor._on_save()
+    assert store.load(p.id).exit == gone and store.load(p.id).name == "ff", "nothing saved"
+    editor.exits.reload()
+    assert editor.exits.undecided, "reading the list again decides nothing either"
+    editor.exits.row.set_selected(0)  # the user picks no proxy
+    assert not editor.exits.undecided
+    editor._on_save()
+    assert store.load(p.id).exit is None
+
+
+def test_a_proxy_removed_while_the_dialog_is_open_is_not_saved():
+    from kiwi_fox.core import store
+    from kiwi_fox.ui.dialogs import NewProfileDialog, ProfileEditor
+
+    other = _exit("other")
+    p = _plain("ff", "firefox")
+    editor = ProfileEditor(p)
+    editor.exits.select(other.id)
+    _without(other.id)
+    editor._on_save()
+    assert store.load(p.id).exit == p.exit and editor.exits.undecided
+    new = NewProfileDialog(Adw.ApplicationWindow(), lambda p: None)
+    new.select_engine("firefox")
+    new.name_row.set_text("fresh")
+    new.exits.select("gone-before-it-opened")
+    assert not new.create_button.get_sensitive()
+    new._on_create()
+    assert store.find_by_name("fresh") is None
+
+
+def test_a_lost_tor_exit_is_not_replaced_by_another_one():
+    from kiwi_fox.ui.dialogs import ProfileEditor
+
+    p = _plain("t", "torbrowser", host="10.89.231.5", port=9050, module="tor", country="de")
+    _exit("tor2", host="10.89.231.6", port=9050, module="tor", country="se")
+    _without(p.exit)
+    assert ProfileEditor(p).exits.undecided

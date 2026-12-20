@@ -238,3 +238,11 @@ def test_the_host_network_is_only_for_a_profile_without_a_proxy(monkeypatch):
     )  # a proxy wins
     store.save(p)
     assert store.load(p.id).host_network is True
+
+
+def test_no_value_starts_a_line_of_its_own(profile):
+    evil = "x\nExec=/bin/evil\rHidden=true\u2028Icon=y"
+    profile = profile.model_copy(update={"name": evil, "tags": [evil], "desktop_entry": True})
+    text = desktop.render_entry(profile, evil)
+    assert len([ln for ln in text.splitlines() if ln.startswith("Exec=")]) == 2, "run and stop"
+    assert not [ln for ln in text.splitlines() if ln.startswith(("Hidden=", "Exec=/bin/evil"))]

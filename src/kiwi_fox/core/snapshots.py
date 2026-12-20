@@ -321,6 +321,11 @@ def restore(profile_id: str, sid: str) -> Profile:
         )
     target = paths.profile_dir(profile_id)
     here = (target / "profile.json").is_file()
+    if not here:
+        # Its container and app-grid entry are named by the start of its id.
+        for other in paths.profiles_dir().glob(f"{profile_id[:8]}*"):
+            if other.name != profile_id:
+                raise RestoreError("another profile here has nearly the same id; not restored")
     if here:
         current = store.load(profile_id)
         if launch.running(current):
@@ -332,8 +337,10 @@ def restore(profile_id: str, sid: str) -> Profile:
 
     def apply(staging: Path, _meta) -> None:
         incoming = staging / "profile"
-        if not (incoming / "profile.json").is_file():
-            raise RestoreError("the snapshot holds no profile")
+        try:
+            store.check_staged(incoming, profile_id)
+        except store.StoreError as exc:
+            raise RestoreError(f"{exc}. Nothing was changed") from None
         _exchange(incoming, target)
 
     keep = (lambda: take(store.load(profile_id), aside=True)) if here else None
