@@ -48,30 +48,67 @@ refresh_desktop_caches() {
     fi
 }
 
-do_install() {
-    mkdir -p "$LIBDIR" "$KIWI_PREFIX/bin"
-    rm -rf "$LIBDIR/kiwi_fox" "$LIBDIR/containers"
-    cp -r "$SRC/src/kiwi_fox" "$LIBDIR/kiwi_fox"
-    cp -r "$SRC/containers" "$LIBDIR/containers"
-    # the icons a profile's app-grid entry can pick (colored Kiwi Fox variants)
-    rm -rf "$LIBDIR/data"
-    mkdir -p "$LIBDIR/data"
-    cp -r "$SRC/data/profile-icons" "$LIBDIR/data/profile-icons"
+# An update never touches the files that run: the new ones are put beside them, tried,
+# and take their place in one step. Whatever stops it before that (a full disk, a
+# shutdown) leaves the installed version as it was. The same in kiwi-proxy, kiwi-fox
+# and kiwi-custodia.
+stage() {
+    if [[ ! -e "$LIBDIR" && -d "$LIBDIR.old" ]]; then
+        mv -T "$LIBDIR.old" "$LIBDIR"   # an update that ended between the two moves below
+    fi
+    rm -rf "$LIBDIR.old" "$LIBDIR".new.*
+    NEW="$LIBDIR.new.$$"
+    trap 'rm -rf "$NEW"' EXIT
+    mkdir -p "$NEW" "$KIWI_PREFIX/bin"
+}
 
-    cat > "$KIWI_PREFIX/bin/$APP" <<EOF
+starts() { # libdir module -> does the program there answer?
+    PYTHONPATH="$1:${PROXY_LIB:-$1}" python3 -B -m "$2" --version >/dev/null 2>&1
+}
+
+activate() { # module
+    if [[ -d "$LIBDIR" ]] && starts "$LIBDIR" "$1" && ! starts "$NEW" "$1"; then
+        echo "install.sh: the new version does not start here; the installed one stays:" >&2
+        PYTHONPATH="$NEW:${PROXY_LIB:-$NEW}" python3 -B -m "$1" --version 2>&1 | tail -3 >&2
+        exit 1
+    fi
+    if [[ ! -e "$LIBDIR" ]]; then
+        mv -T "$NEW" "$LIBDIR"
+    elif ! mv -T --exchange "$NEW" "$LIBDIR" 2>/dev/null; then   # coreutils 9.5 and later
+        mv -T "$LIBDIR" "$LIBDIR.old"
+        mv -T "$NEW" "$LIBDIR"
+        rm -rf "$LIBDIR.old"
+    fi
+    rm -rf "$NEW"   # after an exchange: the version before
+}
+
+put() { # file mode -> stdin into the file, in one step
+    cat > "$1.new.$$"
+    chmod "$2" "$1.new.$$"
+    mv -T "$1.new.$$" "$1"
+}
+
+do_install() {
+    stage
+    cp -r "$SRC/src/kiwi_fox" "$NEW/kiwi_fox"
+    cp -r "$SRC/containers" "$NEW/containers"
+    # the icons a profile's app-grid entry can pick (colored Kiwi Fox variants)
+    mkdir -p "$NEW/data"
+    cp -r "$SRC/data/profile-icons" "$NEW/data/profile-icons"
+    activate kiwi_fox
+
+    put "$KIWI_PREFIX/bin/$APP" 755 <<EOF
 #!/usr/bin/env bash
 export PYTHONPATH="$LIBDIR:$PROXY_LIB\${PYTHONPATH:+:\$PYTHONPATH}"
 exec python3 -m kiwi_fox "\$@"
 EOF
-    chmod +x "$KIWI_PREFIX/bin/$APP"
 
     if [[ "${KIWI_GUI:-1}" == 1 ]]; then
-        cat > "$KIWI_PREFIX/bin/$APP-gui" <<EOF
+        put "$KIWI_PREFIX/bin/$APP-gui" 755 <<EOF
 #!/usr/bin/env bash
 export PYTHONPATH="$LIBDIR:$PROXY_LIB\${PYTHONPATH:+:\$PYTHONPATH}"
 exec python3 -m kiwi_fox.ui "\$@"
 EOF
-        chmod +x "$KIWI_PREFIX/bin/$APP-gui"
         # Entry and icon are named after the GTK application id, so GNOME links
         # the window to them; Exec is the launcher's absolute path, as the app
         # grid may not have ~/.local/bin on its PATH.
