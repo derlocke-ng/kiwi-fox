@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased
+
+- Two apps or commands that build the browser image at the same moment no longer both build it:
+  the second waits, then finds it current.
+
 ## 0.26.0
 
 - **Camoucat 158 draws serif, monospace and the other generic fonts as Windows does.**
