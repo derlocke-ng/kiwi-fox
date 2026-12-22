@@ -31,6 +31,12 @@ def accelerated(profile: Profile) -> bool:
     return profile.gpu_accel and gpu.accelerated()
 
 
+# How often the browser writes its tabs down, in ms. Quit sends it SIGTERM, on which
+# Firefox closes properly, with a last save, only from 163 on (Mozilla's bug 2086801);
+# an older engine just ends. Firefox's own 15 s, or Zen's minute, would be lost then.
+SAVE_TABS_EVERY = 5000
+
+
 def is_dark(profile: Profile) -> bool | None:
     """Dark chrome and dark pages? None leaves the browser to its own default."""
     if profile.appearance == "host":

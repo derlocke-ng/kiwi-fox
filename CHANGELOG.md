@@ -1,5 +1,12 @@
 # Changelog
 
+## Unreleased
+
+- **Quitting a browser from Kiwi Fox loses fewer tabs.** Firefox before 163 just ends when
+  another program closes it, without saving its tabs a last time, so up to 15 seconds of
+  them were lost, and up to a minute in Zen. Every browser that keeps its tabs now saves
+  them every 5 seconds. From 163 on, Firefox closes properly and loses nothing.
+
 ## 0.27.0
 
 - **Zen Browser is a fifth engine** (`--engine zen`, or Browser in New profile): Firefox's

@@ -24,6 +24,7 @@ from .gecko import (
     FORWARDER_PORT,
     PROFILE_MOUNT,
     RESOLVER_HOST,
+    SAVE_TABS_EVERY,
     accelerated,
     is_dark,
     network_prefs,
@@ -123,6 +124,7 @@ class Camoufox:
             # Comfort only — none of these are observable by a site.
             "browser.startup.page": 3,
             "browser.sessionstore.resume_from_crash": True,
+            "browser.sessionstore.interval": SAVE_TABS_EVERY,
             # Our userChrome.css undoes Camoufox's minimalistic chrome. The cfg
             # already defaults this on; set it explicitly so it cannot drift.
             "toolkit.legacyUserProfileCustomizations.stylesheets": True,

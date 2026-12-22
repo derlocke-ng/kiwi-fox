@@ -17,7 +17,7 @@ from pathlib import Path
 from .. import gpu
 from ..models import ContainerSpec, Fingerprint, Profile
 from . import firefox_fetch
-from .gecko import accelerated, base_spec, is_dark, network_prefs
+from .gecko import SAVE_TABS_EVERY, accelerated, base_spec, is_dark, network_prefs
 
 ENGINE_MOUNT = "/opt/firefox"
 # A static fontconfig shipped in the image (containers/browser): it exposes a
@@ -72,6 +72,7 @@ class Firefox:
             # Comfort only, not observable by a site.
             "browser.startup.page": 3,
             "browser.sessionstore.resume_from_crash": True,
+            "browser.sessionstore.interval": SAVE_TABS_EVERY,
             "browser.shell.checkDefaultBrowser": False,
         }
         if dark is not None:

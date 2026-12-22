@@ -65,7 +65,7 @@ kiwi-fox list              # every profile, with its exit and state
 
 | Option | Meaning |
 |---|---|
-| `--url URL` | Open this address when the browser starts. |
+| `--url URL` | Open this address when the browser starts. Zen ignores it. |
 | `--wait` | Stay in the terminal until the browser closes. Ctrl+C leaves it running. |
 | `--strict` | Refuse to start when the profile check finds warnings, not only errors. |
 | `--restore`, `--as-is` | Answer the question about a newer snapshot in advance; see [Snapshots](snapshots.md#before-a-profile-starts). |
@@ -77,6 +77,10 @@ which joins the exit's gateway, and the **browser** that runs in it. In the
 app, each profile has a button for each: **Start browser** or
 **Quit browser**, and **Start container** or **Stop container**. Its row says,
 for example, "browser open · container running".
+
+**Quit browser** keeps your tabs as they were up to 5 seconds before. Browsers built on
+Firefox 163 or newer save once more as they close, and lose nothing. Closing the window
+itself always saves. Tor Browser never keeps its tabs.
 
 When the browser quits, its container stops too, and lets go of the exit.
 kiwi-proxy takes the exit down when nothing else uses it. This happens however

@@ -135,7 +135,7 @@ def test_a_zen_profile_runs_zens_own_binary_through_its_exit(shelf):
     assert eng.engine_dir(p) == zen.target_dir("1.27.1b")
     prefs = eng.prefs(None, p)
     assert prefs["network.proxy.type"] == 1 and prefs["network.proxy.failover_direct"] is False
-    assert prefs["browser.sessionstore.interval"] == 15000, "Zen alone saves tabs once a minute"
+    assert prefs["browser.sessionstore.interval"] == 5000, "Zen alone saves tabs once a minute"
     spec = eng.build_spec(p, None, gateway="gw", exit_ip=None)
     assert spec.network == "container:gw"
     assert (str(zen.target_dir("1.27.1b")), "/opt/zen", "ro,z") in spec.volumes
@@ -197,3 +197,17 @@ def test_every_list_of_engines_has_the_same_ones():
         assert hasattr(settings.Settings(), f"{name}_default")
         assert ev.target_dir(name, "1").name == f"{name}-1"
         assert get_engine(name).name == name
+
+
+def test_every_engine_that_keeps_tabs_saves_them_every_few_seconds():
+    """Quit sends SIGTERM, on which Firefox before 163 ends without a last save."""
+    from kiwi_fox.core.fingerprint import generate
+
+    for name in ("firefox", "librewolf", "zen", "camoufox"):
+        fp = (
+            generate(engine_version="159.0", country="SE", seed="a" * 32)
+            if name == "camoufox"
+            else None
+        )
+        p = store.create(f"tabs-{name}", None, fp, engine=name)
+        assert get_engine(name).prefs(fp, p)["browser.sessionstore.interval"] <= 5000, name

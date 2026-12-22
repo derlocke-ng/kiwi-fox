@@ -164,6 +164,8 @@ narrower than in Firefox, which a page can measure.
 - Workspaces, tabs and mods are part of the profile, so a
   [snapshot](snapshots.md) brings them to your other devices.
 - Zen has no DRM licence, so services such as Netflix do not play in it.
+- Zen does not open an address it is given at the start, so `run --url` has no
+  effect with it.
 - Its versions look like `1.27.1b`. They are Zen's own numbers, not Firefox's.
 
 ```bash

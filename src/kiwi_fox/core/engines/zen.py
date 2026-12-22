@@ -29,8 +29,3 @@ class Zen(Firefox):
         if not version:
             raise RuntimeError("no Zen installed; run `kiwi-fox engine fetch --engine zen`")
         return zen_fetch.target_dir(version)
-
-    def prefs(self, *args, **kwargs) -> dict[str, object]:
-        # Zen writes its tabs down once a minute, Firefox every 15 s. Quitting from
-        # kiwi-fox ends the browser without a last save, so Firefox's pace it is.
-        return {**super().prefs(*args, **kwargs), "browser.sessionstore.interval": 15000}
