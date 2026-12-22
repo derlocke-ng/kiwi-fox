@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.27.0
 
 - **Zen Browser is a fifth engine** (`--engine zen`, or Browser in New profile): Firefox's
   engine with Zen's side bar and workspaces, behind the profile's own exit. uBlock Origin
