@@ -31,6 +31,7 @@ class Settings:
     camoufox_default: str = ""
     firefox_default: str = ""
     librewolf_default: str = ""
+    zen_default: str = ""
     torbrowser_default: str = ""
     # A new engine release: "tell" (and you install it), "auto" (installed by
     # itself), "off" (you look yourself).

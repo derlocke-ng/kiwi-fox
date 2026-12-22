@@ -110,7 +110,7 @@ def _spoof_flags_given(a: argparse.Namespace) -> list[str]:
 
 
 def _new_firefox(a: argparse.Namespace, ex) -> int:
-    """A stock Firefox or a LibreWolf profile: neither is spoofed."""
+    """A stock Firefox, LibreWolf or Zen profile: none is spoofed."""
     from .core.engines import TITLES, installed_versions
 
     engine, title = a.engine, TITLES[a.engine]
@@ -132,13 +132,14 @@ def _new_firefox(a: argparse.Namespace, ex) -> int:
     profile.tags = store.normalize_tags(a.tag or [])
     store.save(profile)
     _p(f"created {profile.name}  {profile.id}")
-    if version:
-        _p(f"  engine  : stock Firefox {version}")
+    if version or (now := engine_versions.version_of(profile)):
+        _p(f"  engine  : {title} {version or f'{now} (follows the newest installed)'}")
     else:
-        _p(
-            "  engine  : stock Firefox (none installed yet — kiwi-fox engine fetch --engine firefox)"
-        )
-    _p("  identity: none — this machine's own Firefox, nothing spoofed")
+        _p(f"  engine  : {title} (none installed yet — kiwi-fox engine fetch --engine {engine})")
+    if engine == "librewolf":
+        _p("  identity: LibreWolf's own protections; nothing spoofed by Kiwi Fox")
+    else:
+        _p(f"  identity: none — this machine's own {title}, nothing spoofed")
     _p(f"  exit    : {store.describe_exit(ex)}")
     if profile.desktop_entry:
         _p(f"  app grid: {desktop.entry_path(profile.id)}")
@@ -197,7 +198,7 @@ def cmd_new(a: argparse.Namespace) -> int:
 
 
 def _new_profile(a: argparse.Namespace, ex) -> int:
-    if a.engine in ("firefox", "librewolf"):
+    if a.engine in ("firefox", "librewolf", "zen"):
         return _new_firefox(a, ex)
     if a.engine == "torbrowser":
         return _new_torbrowser(a, ex)
@@ -416,6 +417,11 @@ def cmd_show(a: argparse.Namespace) -> int:
             _p(f"  engine    LibreWolf {version}")
             _p(f"  looks     {p.appearance}")
             _p("  identity  LibreWolf's own protections; nothing spoofed by Kiwi Fox")
+            return 0
+        if p.engine == "zen":
+            _p(f"  engine    Zen {engine_versions.version_of(p) or 'none installed'}")
+            _p(f"  looks     {p.appearance}")
+            _p("  identity  none — a Linux Firefox to a page, nothing spoofed")
             return 0
         version = p.engine_version or firefox_fetch.latest_installed() or "none installed"
         _p(f"  engine    stock Firefox {version}")
@@ -834,6 +840,11 @@ def cmd_engine(a: argparse.Namespace) -> int:
         for v in librewolf_fetch.installed():
             any_found = True
             _p(f"librewolf  {v}  {librewolf_fetch.target_dir(v)}  [signature verified]")
+        from .core.engines import zen_fetch
+
+        for v in zen_fetch.installed():
+            any_found = True
+            _p(f"zen        {v}  {zen_fetch.target_dir(v)}  [GitHub's checksum verified]")
         for v in torbrowser_fetch.installed():
             any_found = True
             _p(f"torbrowser {v}  {torbrowser_fetch.target_dir(v)}  [signature verified]")
@@ -868,6 +879,18 @@ def cmd_engine(a: argparse.Namespace) -> int:
             return _fail(str(exc))
         print()
         _p(f"librewolf ready at {path}")
+        return 0
+
+    if getattr(a, "engine", "camoufox") == "zen":
+        from .core.engines import zen_fetch
+
+        try:
+            path = zen_fetch.fetch(a.version, force=a.force, progress=progress)
+        except Exception as exc:  # noqa: BLE001
+            print()
+            return _fail(str(exc))
+        print()
+        _p(f"zen ready at {path}")
         return 0
 
     if getattr(a, "engine", "camoufox") == "torbrowser":
@@ -1411,13 +1434,15 @@ def cmd_doctor(a: argparse.Namespace) -> int:
 
     if lw := librewolf_fetch.installed():
         line += f"; librewolf: {', '.join(lw)}"
+    if zen := installed_versions("zen"):
+        line += f"; zen: {', '.join(zen)}"
     if tb:
         line += f"; torbrowser: {', '.join(tb)}"
     _p(
         f"engines       {line}"
-        + ("" if (engines or ff or tb) else " — run `kiwi-fox engine fetch`")
+        + ("" if (engines or ff or lw or zen or tb) else " — run `kiwi-fox engine fetch`")
     )
-    ok &= bool(engines or ff or tb)
+    ok &= bool(engines or ff or lw or zen or tb)
     import os
 
     wayland = os.environ.get("WAYLAND_DISPLAY")
@@ -1728,7 +1753,7 @@ def build_parser() -> argparse.ArgumentParser:
     )
     n.add_argument(
         "--engine",
-        choices=["camoufox", "firefox", "librewolf", "torbrowser"],
+        choices=["camoufox", "firefox", "librewolf", "zen", "torbrowser"],
         default="camoufox",
         help="camoufox (default): a spoofed Windows identity; firefox: stock Firefox, "
         "this machine's own values; torbrowser: Tor Browser through an exit on the tor "
@@ -1886,7 +1911,7 @@ def build_parser() -> argparse.ArgumentParser:
     ef.add_argument("version", nargs="?", help="e.g. 152.0.4; latest non-prerelease by default")
     ef.add_argument(
         "--engine",
-        choices=["camoufox", "firefox", "librewolf", "torbrowser"],
+        choices=["camoufox", "firefox", "librewolf", "zen", "torbrowser"],
         default="camoufox",
         help="which engine to fetch (default camoufox)",
     )
@@ -1900,14 +1925,18 @@ def build_parser() -> argparse.ArgumentParser:
     erm = esub.add_parser("remove", help="remove an installed version no profile uses")
     erm.add_argument("version")
     erm.add_argument(
-        "--engine", choices=["camoufox", "firefox", "librewolf", "torbrowser"], default="camoufox"
+        "--engine",
+        choices=["camoufox", "firefox", "librewolf", "zen", "torbrowser"],
+        default="camoufox",
     )
     edf = esub.add_parser(
         "default", help="the version new Camoucat profiles get, or unpinned ones use"
     )
     edf.add_argument("version", help="a version, or 'newest' for the engine's own choice")
     edf.add_argument(
-        "--engine", choices=["camoufox", "firefox", "librewolf", "torbrowser"], default="camoufox"
+        "--engine",
+        choices=["camoufox", "firefox", "librewolf", "zen", "torbrowser"],
+        default="camoufox",
     )
     esub.add_parser(
         "check", help="look for new releases now (installs them when the preference says so)"

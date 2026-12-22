@@ -39,7 +39,7 @@ exit. Other options that every engine takes:
 
 | Option | Meaning |
 |---|---|
-| `--engine camoufox\|firefox\|librewolf\|torbrowser` | The browser. The default is `camoufox`. See [Browser engines](engines.md). |
+| `--engine camoufox\|firefox\|librewolf\|zen\|torbrowser` | The browser. The default is `camoufox`. See [Browser engines](engines.md). |
 | `--tag TAG` | A tag for grouping, repeatable or comma-separated. See [Tags](#tags). |
 | `--desktop-entry` | An entry of its own in the app grid. See [A profile in the app grid](#a-profile-in-the-app-grid). |
 | `--appearance host\|light\|dark` | Light or dark. `host`, the default, follows your desktop. |
@@ -202,7 +202,7 @@ the profile removes it. `desktop sync` is needed only after the install moved;
 the installer runs it.
 
 The icon is one of `kiwi-fox` (the default: Kiwi Fox in the profile's
-[colour](#colour)), `kiwi-fox-orange`, `firefox`, `camoufox`, `librewolf`, `torbrowser` or
+[colour](#colour)), `kiwi-fox-orange`, `firefox`, `camoufox`, `librewolf`, `zen`, `torbrowser` or
 `web-browser`. The four engine icons are copies of the icons an installed
 engine ships.
 

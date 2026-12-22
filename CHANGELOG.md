@@ -1,5 +1,13 @@
 # Changelog
 
+## Unreleased
+
+- **Zen Browser is a fifth engine** (`--engine zen`, or Browser in New profile): Firefox's
+  engine with Zen's side bar and workspaces, behind the profile's own exit. uBlock Origin
+  comes with it. Tabs, workspaces and mods travel in snapshots. Nothing is spoofed.
+- `new` names the browser and version it really made the profile with. It said "stock
+  Firefox (none installed yet)" for LibreWolf, and with Firefox installed.
+
 ## 0.26.1
 
 - Two apps or commands that build the browser image at the same moment no longer both build it:

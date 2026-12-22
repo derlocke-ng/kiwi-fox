@@ -36,6 +36,7 @@ TITLES = {
     "camoufox": "Camoucat",
     "firefox": "Firefox",
     "librewolf": "LibreWolf",
+    "zen": "Zen",
     "torbrowser": "Tor Browser",
 }
 
@@ -54,6 +55,10 @@ def installed_versions(name: str) -> list[str]:
         from . import librewolf_fetch
 
         return librewolf_fetch.installed()
+    if name == "zen":
+        from . import zen_fetch
+
+        return zen_fetch.installed()
     if name == "torbrowser":
         from . import torbrowser_fetch
 
@@ -74,6 +79,10 @@ def get_engine(name: str) -> Engine:
         from .librewolf import LibreWolf
 
         return LibreWolf()
+    if name == "zen":
+        from .zen import Zen
+
+        return Zen()
     if name == "torbrowser":
         from .torbrowser import TorBrowser
 

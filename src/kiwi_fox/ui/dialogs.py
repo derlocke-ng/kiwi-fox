@@ -29,12 +29,13 @@ from .help import APP, explain  # noqa: E402
 
 COUNTRIES = ["(from the exit)", "DE", "AT", "CH", "NL", "SE", "FR", "FI", "NO", "DK", "GB", "US"]
 
-# The three browsers a profile can run, in the order they are offered.
-ENGINES = ["camoufox", "firefox", "librewolf", "torbrowser"]
+# The browsers a profile can run, in the order they are offered.
+ENGINES = ["camoufox", "firefox", "librewolf", "zen", "torbrowser"]
 ENGINE_ABOUT = {
     "camoufox": "a spoofed Windows 11 PC",
     "firefox": "stock Firefox, nothing spoofed",
     "librewolf": "LibreWolf, hardened Firefox",
+    "zen": "Zen, Firefox with a side bar and workspaces",
     "torbrowser": "Tor Browser, through the tor module",
 }
 ENGINES_HELP = (
@@ -43,12 +44,15 @@ ENGINES_HELP = (
     "spoofed; websites see this machine's own values. Less unique, and nothing faked "
     "that could slip.\n\nLibreWolf: the hardened Firefox build, as it comes: its own "
     "fingerprinting resistance, no telemetry, uBlock Origin. Nothing spoofed by Kiwi Fox."
+    "\n\nZen: Firefox's engine in Zen's own interface, with uBlock Origin. Nothing spoofed; "
+    "websites see an ordinary Linux Firefox. It has no DRM, so Netflix and the like do not play."
     "\n\nTor Browser: the bundle, unmodified, through the tor module; "
     "its own uniform fingerprint and a circuit per site."
 )
 ENGINE_IDENTITY = {
     "firefox": "None — this machine's own Firefox, nothing spoofed",
     "librewolf": "LibreWolf's own protections, nothing spoofed by Kiwi Fox",
+    "zen": "None — an ordinary Linux Firefox to a page, nothing spoofed",
     "torbrowser": "Tor Browser's own uniform fingerprint, untouched",
 }
 

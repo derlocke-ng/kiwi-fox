@@ -49,7 +49,7 @@ GpuTier = Literal["integrated", "mid", "high"]
 # "torbrowser" carry no spoofed identity: stock Firefox shows this machine's own
 # values, Tor Browser its own uniform crowd. Only camoufox profiles have a
 # fingerprint; see store.create.
-EngineName = Literal["camoufox", "firefox", "librewolf", "torbrowser"]
+EngineName = Literal["camoufox", "firefox", "librewolf", "zen", "torbrowser"]
 
 
 # An id and an engine version name folders and containers on this machine, and can

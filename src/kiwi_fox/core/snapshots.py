@@ -399,6 +399,10 @@ def fetch_engine(engine: str, version: str, progress=None) -> None:
         from .engines import librewolf_fetch
 
         librewolf_fetch.fetch(wanted, progress=progress)
+    elif engine == "zen":
+        from .engines import zen_fetch
+
+        zen_fetch.fetch(wanted, progress=progress)
     else:
         torbrowser_fetch.fetch(wanted, progress=progress)
 

@@ -1,6 +1,6 @@
 # Browser engines
 
-A profile runs one of four browsers, which kiwi-fox calls **engines**. You
+A profile runs one of five browsers, which kiwi-fox calls **engines**. You
 choose the engine when you create the profile, and it stays fixed after that,
 because the browser data of one engine cannot be carried into another. This
 page says what each engine shows a page, how kiwi-fox downloads and checks it,
@@ -11,6 +11,7 @@ and how you manage its versions.
 | `camoufox` (the default) | An ordinary Windows 11 machine with its own region. The values are spoofed, fit together and stay the same from one session to the next. |
 | `firefox` | Stock Mozilla Firefox, which spoofs nothing. A page sees this machine's own values. |
 | `librewolf` | LibreWolf as it comes: Firefox with LibreWolf's own hardening, and uBlock Origin. kiwi-fox spoofs nothing. |
+| `zen` | Zen Browser: Firefox's engine in Zen's own interface. A page sees an ordinary Linux Firefox with this machine's own values. |
 | `torbrowser` | The unmodified Tor Browser with its own uniform fingerprint, through an exit on the Tor network. |
 
 Every engine runs in the same kind of container and through the same gateway,
@@ -23,6 +24,7 @@ read-only into the container, so a profile cannot change it.
 kiwi-fox engine fetch                       # Camoucat, the newest release
 kiwi-fox engine fetch --engine firefox      # Mozilla's Firefox
 kiwi-fox engine fetch --engine librewolf    # LibreWolf
+kiwi-fox engine fetch --engine zen          # Zen Browser
 kiwi-fox engine fetch --engine torbrowser   # Tor Browser
 kiwi-fox engine list                        # what is installed, and where
 ```
@@ -143,6 +145,33 @@ kiwi-fox new wolf --exit work --engine librewolf
 kiwi-fox run wolf
 ```
 
+## Zen
+
+The `zen` engine is [Zen Browser](https://zen-browser.app): Firefox's engine in an
+interface of its own, with the tabs in a side bar, workspaces and split view. A
+page sees an ordinary Linux Firefox and this machine's own values; kiwi-fox spoofs
+nothing, so the identity options of `new` are refused. The side bar makes the page
+narrower than in Firefox, which a page can measure.
+
+- kiwi-fox downloads Zen's own Linux build from its releases on GitHub and compares
+  it with the SHA-256 checksum GitHub lists for it. A download that does not match
+  is deleted, and a release without a checksum is not installed. **Known gap:** the
+  project signs no releases, so kiwi-fox can check only the checksum.
+- uBlock Origin is installed when the profile first starts, through the profile's
+  own exit. You can turn it off in Zen.
+- Zen's own updates are off. You update it with
+  `kiwi-fox engine fetch --engine zen`.
+- Workspaces, tabs and mods are part of the profile, so a
+  [snapshot](snapshots.md) brings them to your other devices.
+- Zen has no DRM licence, so services such as Netflix do not play in it.
+- Its versions look like `1.27.1b`. They are Zen's own numbers, not Firefox's.
+
+```bash
+kiwi-fox engine fetch --engine zen
+kiwi-fox new calm --exit work --engine zen
+kiwi-fox run calm
+```
+
 ## Tor Browser
 
 The `torbrowser` engine is the unmodified Tor Browser bundle, connected
@@ -186,7 +215,7 @@ kiwi-fox run anon
 
 A Camoucat profile is tied to the Camoucat version it was created with,
 because its fingerprint (for example its user agent) is made for that version.
-A Firefox, LibreWolf or Tor Browser profile follows the engine's default version, or the
+A Firefox, LibreWolf, Zen or Tor Browser profile follows the engine's default version, or the
 newest installed one when no default is set, unless you pin it to a version.
 
 ```bash

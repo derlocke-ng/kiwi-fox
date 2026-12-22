@@ -84,7 +84,7 @@ kiwi-fox keeps its own data in these folders:
 | Path | What it holds |
 |---|---|
 | `~/.local/share/kiwi-fox/profiles/` | One folder per profile: its settings, its fingerprint and its browser data. |
-| `~/.local/share/kiwi-fox/engines/` | The installed versions of Camoucat, Firefox, LibreWolf and Tor Browser. |
+| `~/.local/share/kiwi-fox/engines/` | The installed versions of Camoucat, Firefox, LibreWolf, Zen and Tor Browser. |
 | `~/.config/kiwi-fox/` | The app's preferences (`settings.json`) and window size. |
 
 ## First setup

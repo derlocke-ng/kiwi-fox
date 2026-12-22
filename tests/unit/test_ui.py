@@ -1141,3 +1141,20 @@ def test_a_failed_snapshot_look_says_so_and_starts_this_copy(monkeypatch, tmp_pa
     assert toasts == [
         "Snapshot folder not checked (the folder is not mounted); started work as it is here"
     ]
+
+
+def test_zen_is_offered_wherever_a_browser_is_chosen(monkeypatch, tmp_path):
+    from kiwi_fox.core import engine_versions as ev
+    from kiwi_fox.core.engines import TITLES
+    from kiwi_fox.ui import dialogs
+    from kiwi_fox.ui.window import Window
+
+    assert tuple(dialogs.ENGINES) == ev.ENGINES
+    assert set(dialogs.ENGINE_ABOUT) == set(ev.ENGINES)
+    assert set(dialogs.ENGINE_IDENTITY) == set(ev.ENGINES) - {"camoufox"}
+    dialog = dialogs.NewProfileDialog(Window(), lambda *a: None)
+    model = dialog.engine_row.get_model()
+    shown = [model.get_string(i) for i in range(model.get_n_items())]
+    assert shown == [TITLES[e] for e in ev.ENGINES] and "Zen" in shown
+    dialog.engine_row.set_selected(shown.index("Zen"))
+    assert "side bar" in dialog.engine_row.get_subtitle()
