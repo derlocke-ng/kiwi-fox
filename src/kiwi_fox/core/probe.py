@@ -386,7 +386,7 @@ def audit(report: dict, profile: Profile) -> list[str]:
     if (report.get("webgpu") or {}).get("available"):
         problems.append("webgpu: present, and it would name the real adapter")
     ua = (report.get("navigator") or {}).get("userAgent", "")
-    if "Windows NT 10.0" not in ua or "Camoufox" in ua:
+    if "Windows NT 10.0" not in ua or "Camoufox" in ua or "Camoucat" in ua:
         problems.append(f"navigator: user agent is {ua!r}")
     return problems
 

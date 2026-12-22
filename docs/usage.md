@@ -2,7 +2,7 @@
 
 This page shows how you create, start and organise profiles, with the command
 line and with the app. A **profile** is one browser identity with its own
-storage. It runs one **engine** (Camoufox, Firefox or Tor Browser) and usually
+storage. It runs one **engine** (Camoucat, Firefox or Tor Browser) and usually
 goes out through an **exit**, a proxy connection that kiwi-proxy keeps.
 Commands take a profile by its name or by the first characters of its id.
 
@@ -23,7 +23,7 @@ at.
 ## Create a profile
 
 ```bash
-kiwi-fox new shop --exit work                        # Camoufox on the exit "work"
+kiwi-fox new shop --exit work                        # Camoucat on the exit "work"
 kiwi-fox new plain --exit work --engine firefox      # stock Firefox
 kiwi-fox new anon --exit tor-de --engine torbrowser  # Tor Browser on a Tor exit
 kiwi-fox new bare --no-proxy                         # this machine's own connection
@@ -45,8 +45,8 @@ exit. Other options that every engine takes:
 | `--appearance host\|light\|dark` | Light or dark. `host`, the default, follows your desktop. |
 | `--engine-version VERSION` | A specific installed version of the engine. |
 
-A Camoufox profile takes more options for its identity, such as `--country`
-and `--card`; see [The Camoufox identity](camoufox.md). In the app,
+A Camoucat profile takes more options for its identity, such as `--country`
+and `--card`; see [The Camoucat identity](camoufox.md). In the app,
 **New profile** asks for the name, the browser, the proxy and these settings.
 
 ## Start and stop a profile
@@ -111,10 +111,10 @@ removes the ones that belong to Kiwi apps, and others only when you say so.
 
 The browser's own interface (tabs, menus, the address bar) uses your desktop's
 interface font size and text scaling, read at each start. A stock Firefox
-profile also uses the font itself. Camoufox and Tor Browser use the size only,
+profile also uses the font itself. Camoucat and Tor Browser use the size only,
 because their fonts are a fixed set that a page can list, and your desktop's
 font must not appear in it. Pages cannot read the interface font: with
-Camoufox they read the Windows identity's, with Tor Browser its own fixed
+Camoucat they read the Windows identity's, with Tor Browser its own fixed
 answer (measured). On a machine without a GNOME desktop, set `KF_UI_FONT`, for
 example `KF_UI_FONT="Noto Sans 11"`.
 
@@ -225,8 +225,8 @@ Kiwi Fox.
 | `--tag`, `--untag`, `--no-tags` | Its tags. |
 | `--desktop-entry`, `--no-desktop-entry` | Its app-grid entry. |
 
-A Camoufox profile has more options for what it reports; see
-[The Camoufox identity](camoufox.md#change-a-profile). A change applies when
+A Camoucat profile has more options for what it reports; see
+[The Camoucat identity](camoufox.md#change-a-profile). A change applies when
 the browser starts next. In the app, **Edit…** in the profile's menu does the
 same.
 
@@ -278,9 +278,9 @@ the profile stays in `kiwi-fox list`.
 | `repair` | Clean up what an unclean stop left. |
 | `prefs` | Show or change the preferences. |
 | `desktop sync`, `desktop list` | The profiles' app-grid entries. |
-| `check [PROFILE]` | Check that a Camoufox profile's values fit together. |
-| `selfcheck PROFILE`, `compare A B` | Measure what pages see; see [The Camoufox identity](camoufox.md#check-a-profile). |
-| `webgl PROFILE`, `gpus`, `fonts [PROFILE]` | A Camoufox profile's graphics card and fonts. |
+| `check [PROFILE]` | Check that a Camoucat profile's values fit together. |
+| `selfcheck PROFILE`, `compare A B` | Measure what pages see; see [The Camoucat identity](camoufox.md#check-a-profile). |
+| `webgl PROFILE`, `gpus`, `fonts [PROFILE]` | A Camoucat profile's graphics card and fonts. |
 | `engine …` | Install and manage engines; see [Browser engines](engines.md). |
 | `snapshot …` | Encrypted copies for your other devices; see [Snapshots](snapshots.md). |
 | `test ADDRESS` | Measure where a proxy address comes out, without saving anything. |

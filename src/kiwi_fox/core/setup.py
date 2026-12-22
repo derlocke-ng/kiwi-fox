@@ -147,7 +147,7 @@ def run(progress: Progress | None = None, *, engine_version: str | None = None) 
 
     installed = engine_fetch.installed()
     if engine_version or not installed:
-        say("Downloading Camoufox (~1.3 GB)…")
+        say("Downloading Camoucat (~1.3 GB)…")
         path = engine_fetch.fetch(engine_version)
         version = path.name.removeprefix("camoufox-")
         steps.append(f"engine: camoufox {version}")

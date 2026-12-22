@@ -190,7 +190,7 @@ def _check_os(fp: Fingerprint, engine_version: str | None) -> list[Issue]:
         out.append(_err("ua.os", f"UA does not claim Windows 11/10 x64: {fp.ua!r}"))
     if "Windows NT 11" in fp.ua:
         out.append(_err("ua.nt11", "there is no Windows NT 11.0; Windows 11 reports NT 10.0"))
-    for leak in ("Camoufox", "X11", "Linux", "Ubuntu"):
+    for leak in ("Camoufox", "Camoucat", "X11", "Linux", "Ubuntu"):
         if leak in fp.ua:
             out.append(_err("ua.leak", f"UA leaks {leak!r} — it must read as stock Firefox"))
     if fp.platform != "Win32":

@@ -84,7 +84,7 @@ kiwi-fox keeps its own data in these folders:
 | Path | What it holds |
 |---|---|
 | `~/.local/share/kiwi-fox/profiles/` | One folder per profile: its settings, its fingerprint and its browser data. |
-| `~/.local/share/kiwi-fox/engines/` | The installed versions of Camoufox, Firefox, LibreWolf and Tor Browser. |
+| `~/.local/share/kiwi-fox/engines/` | The installed versions of Camoucat, Firefox, LibreWolf and Tor Browser. |
 | `~/.config/kiwi-fox/` | The app's preferences (`settings.json`) and window size. |
 
 ## First setup
@@ -95,15 +95,15 @@ at any time.
 
 1. It builds the browser image, `kiwi-fox/browser:latest`, from
    `containers/browser/Containerfile`. The image is based on Fedora 45.
-2. It downloads the newest Camoufox release from the
+2. It downloads the newest Camoucat release from the
    [project's releases on GitHub](https://github.com/daijro/camoucat/releases),
    if no version is installed yet. The project is now called Camoucat; see
-   [Engines](engines.md#camoufox). The download of Camoucat 159.0 is about
+   [Engines](engines.md#camoucat). The download of Camoucat 159.0 is about
    1.3 GB. `--engine-version` asks for a specific version.
-3. It adjusts that Camoufox build so that it behaves like stock Firefox: it
-   reverts some of Camoufox's changes to the browser's interface, sets
-   DuckDuckGo as the default search (not in [Camoucat 159](engines.md#camoufox)), and adds Firefox's GPU probe helpers from
-   Mozilla. [Browser engines](engines.md#camoufox) says what these are.
+3. It adjusts that Camoucat build so that it behaves like stock Firefox: it
+   reverts some of Camoucat's changes to the browser's interface, sets
+   DuckDuckGo as the default search (not in [Camoucat 159](engines.md#camoucat)), and adds Firefox's GPU probe helpers from
+   Mozilla. [Browser engines](engines.md#camoucat) says what these are.
 4. It measures which GPU the browser will draw with.
 5. It runs `kiwi-proxy setup`: the gateway image, the DNS data, the default
    blocklist and the images of the provider modules you installed.
@@ -119,7 +119,7 @@ kiwi-fox doctor
 
 `doctor` lists Podman, `secret-tool`, the installed engines, your Wayland
 session, kiwi-proxy's version, the DNS data, the images, your profiles and the
-provider modules. When Camoufox is installed, it also measures how the browser
+provider modules. When Camoucat is installed, it also measures how the browser
 draws, as described in the next section. It ends with exit code 1 when Podman,
 an engine or an image is missing, or when the browser would draw in software. In the app, **Check environment** on the
 **Maintenance** page of Preferences lists what is missing.

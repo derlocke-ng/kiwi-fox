@@ -1,10 +1,10 @@
-# The Camoufox identity
+# The Camoucat identity
 
-A Camoufox profile shows every page the same ordinary Windows 11 machine,
+A Camoucat profile shows every page the same ordinary Windows 11 machine,
 with its own screen, graphics card, fonts, region and language. Together these
 values are the profile's **fingerprint**: what a page can read from the
 browser to recognise it again. This page says what a new profile reports, how
-you change it, and how you check it. It applies to Camoufox profiles only;
+you change it, and how you check it. It applies to Camoucat profiles only;
 Firefox and Tor Browser profiles spoof nothing (see
 [Browser engines](engines.md)).
 
@@ -13,7 +13,7 @@ Firefox and Tor Browser profiles spoof nothing (see
 A new profile is the most common machine there is, because detectors flag the
 values that are rare:
 
-- **Screen:** 1920×1080. With a Camoufox version older than 156, the profile
+- **Screen:** 1920×1080. With a Camoucat version older than 156, the profile
   gets 2560×1440 instead, because the window of those versions does not fit
   the smaller screen.
 - **Fonts:** the fonts that every Windows 11 installation has, and no others.
@@ -38,7 +38,7 @@ The browser also behaves like Firefox on Windows where a page can measure it:
 it computes `Math` functions the way Windows does, uses the Windows keyboard
 tables and scrollbars, and has no IPv6. After you allow a page to use the
 camera or microphone, the devices have Windows names. These settings come from
-Camoufox 158 and are ignored by older versions.
+Camoucat 158 and are ignored by older versions.
 
 ## Change a profile
 
@@ -140,7 +140,7 @@ When a page asks for the location, the profile does one of two things:
 
 ## Window size
 
-With Camoufox 156 or newer, the window opens at the size Firefox itself picks
+With Camoucat 156 or newer, the window opens at the size Firefox itself picks
 on the claimed screen (90% of it, at most 1280×1040), and it comes back at the
 size you leave it at. It never opens larger than the claimed screen. You can
 resize it freely, but a *maximised* window is as big as your real monitor

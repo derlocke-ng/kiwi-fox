@@ -51,7 +51,7 @@ of its own on this machine's connection, and nothing is sealed.
 
 Each profile has its own folder in `~/.local/share/kiwi-fox/profiles/`, with
 its own browser data and downloads, and its own container. Profiles do not
-share cookies, storage, history or caches. A Camoufox profile also has its own
+share cookies, storage, history or caches. A Camoucat profile also has its own
 fingerprint, and `kiwi-fox check` makes sure that no two profiles share the
 seeds it is drawn from.
 

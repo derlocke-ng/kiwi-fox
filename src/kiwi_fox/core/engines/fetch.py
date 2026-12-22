@@ -751,7 +751,7 @@ def install_gl_helpers(engine_dir: Path, image: str = BROWSER_IMAGE) -> list[str
             f"this engine spawns {', '.join(missing)}, which the distro's Firefox no "
             f"longer ships (156 merged them into gfxtest). Hardware rendering needs an "
             f"engine whose base version matches the distro's Firefox — pin a 156 "
-            f"Camoufox build — or a Camoufox release that includes its own helpers."
+            f"Camoucat build — or a Camoucat release that includes its own helpers."
         )
     return installed
 

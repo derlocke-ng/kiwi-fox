@@ -11,7 +11,7 @@ its connection instead of falling back to yours.
 
 A profile runs one of four browsers, which kiwi-fox calls **engines**:
 
-- **Camoufox** (the default) shows a page an ordinary Windows 11 machine with
+- **Camoucat** (the default) shows a page an ordinary Windows 11 machine with
   its own region. Its values fit together and stay the same from one session
   to the next.
 - **Firefox** and **LibreWolf** run as they come; kiwi-fox spoofs nothing.
@@ -43,7 +43,7 @@ kiwi-fox setup
 `kiwi install` installs kiwi-proxy as well, then puts kiwi-fox under
 `~/.local` with the `kiwi-fox` command and the **Kiwi Fox** app. Nothing is
 installed as root. `kiwi-fox setup` builds the browser image, downloads
-Camoufox (about 1.3 GB) and runs kiwi-proxy's own setup. Run it once after the
+Camoucat (about 1.3 GB) and runs kiwi-proxy's own setup. Run it once after the
 install. From a checkout, `./install.sh install` does the same as
 `kiwi install`. The [install page](docs/install.md) lists what kiwi-fox needs
 and every file it writes.
@@ -58,7 +58,7 @@ kiwi-fox quit shop
 ```
 
 `kiwi-proxy add` saves the exit. `kiwi-fox new` measures where the exit comes
-out and creates a Camoufox profile whose region matches it. `run` starts the
+out and creates a Camoucat profile whose region matches it. `run` starts the
 exit's gateway and the browser, and `quit` closes the browser. The app, **Kiwi
 Fox** in your app grid, does the same without a terminal.
 
@@ -69,8 +69,8 @@ Fox** in your app grid, does the same without a terminal.
 | [Install](docs/install.md) | requirements, install, first setup, update, uninstall |
 | [Using kiwi-fox](docs/usage.md) | profiles, the browser and its container, tags and colours, the app grid, every command |
 | [Proxies and provider modules](docs/proxies.md) | putting a profile on an exit, Tor, VPN and other modules |
-| [Browser engines](docs/engines.md) | Camoufox, Firefox, LibreWolf and Tor Browser, their versions and downloads |
-| [The Camoufox identity](docs/camoufox.md) | what a new profile reports, and how to change it |
+| [Browser engines](docs/engines.md) | Camoucat, Firefox, LibreWolf and Tor Browser, their versions and downloads |
+| [The Camoucat identity](docs/camoufox.md) | what a new profile reports, and how to change it |
 | [Snapshots](docs/snapshots.md) | your profiles on your other devices, encrypted |
 | [Isolation and its limits](docs/isolation.md) | how a profile is sealed, and what it does not hide |
 | [Detection notes](docs/detection-notes.md) | what a detector can still see, measured |

@@ -33,7 +33,7 @@ class Engine(Protocol):
 
 # What each engine is called where a person reads it.
 TITLES = {
-    "camoufox": "Camoufox",
+    "camoufox": "Camoucat",
     "firefox": "Firefox",
     "librewolf": "LibreWolf",
     "torbrowser": "Tor Browser",

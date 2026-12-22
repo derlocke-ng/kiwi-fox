@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+- **Camoufox is called Camoucat in the app, the command and the docs**, as it calls
+  itself since December 2026. Profiles, folders and `--engine camoufox` stay as they
+  are.
+
 ## 0.24.0
 
 - **Tor Browser's open sites and onion-site keys are its own.** It signs in to the

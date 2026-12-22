@@ -15,9 +15,9 @@ fiction. Engine selection used to live on the fingerprint, which a profile witho
 one cannot carry; it now lives on `Profile.engine`, and `store.create` refuses a
 camoufox profile with no fingerprint or a non-spoofing profile with one. The
 Gecko-generic pieces — the proxy/DNS/leak prefs, the `user.js` renderer, the
-container skeleton — live in `engines/gecko.py`; Camoufox layers its Windows
+container skeleton — live in `engines/gecko.py`; Camoucat layers its Windows
 spoofing on top, and the validator checks the leak prefs for every engine but the
-Windows-coherence prefs for Camoufox alone.
+Windows-coherence prefs for Camoucat alone.
 
 **Stock Firefox is Mozilla's own build, verified and un-spoofed.** The firefox
 engine exists for when uniqueness is not what is wanted: it shows this machine's
@@ -32,10 +32,10 @@ key `14F2 6682 … D98F 0353`, then the tarball's SHA-512 — because the engine
 mounted read-only and pinned, so a silent swap would otherwise go unnoticed.
 Updates are turned off through the bundle's `distribution/policies.json`, written
 host-side at fetch time. Firefox renders with its own font set under a dedicated
-`FONTCONFIG_FILE`, kept off Camoufox's path so Camoufox's per-profile fonts are
+`FONTCONFIG_FILE`, kept off Camoucat's path so Camoucat's per-profile fonts are
 unchanged.
 
-**Pinned upstream Camoufox, launched headfully without Playwright.** Config reaches
+**Pinned upstream Camoucat, launched headfully without Playwright.** Config reaches
 the browser through chunked `CAMOU_CONFIG_*` environment variables read by the C++
 patches at startup; Playwright is only an automation channel we do not want. An own
 build was rejected for now: it means owning a multi-hour build and a rebase every
@@ -65,7 +65,7 @@ whole makes the browser contradict what the page itself just set — a 64x64 can
 reporting a 300x150 viewport. The one exception is four stencil masks whose initial
 value differs by platform; see `fingerprint/webgl.py`.
 
-**WebGPU stays off.** Camoufox has no WebGPU patch, so a live WebGPU reports the
+**WebGPU stays off.** Camoucat has no WebGPU patch, so a live WebGPU reports the
 container's real Mesa adapter while WebGL claims Direct3D — exactly the mismatch
 neoprint checks for. Absent WebGPU is a far smaller deviation than a contradiction.
 
@@ -159,7 +159,7 @@ refuses, so the launch does not ask for it.
 a per-site username/password on every request to key a circuit per site and
 offers no other SOCKS method. kiwi-proxy 0.3 makes exits on the tor module
 `passthrough` by default — a member without SOCKS credentials still gets the
-exit's token — so a Camoufox profile and a Tor Browser profile can share one.
+exit's token — so a Camoucat profile and a Tor Browser profile can share one.
 kiwi-fox refuses a Tor Browser profile on any other exit, or none, at creation
 and at launch, before any pre-flight is sent, and names the `kiwi-proxy set
 --socks-auth passthrough` that fixes an exit switched back. Its own prefs force

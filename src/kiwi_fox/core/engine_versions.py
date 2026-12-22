@@ -264,7 +264,7 @@ def pin(profile: Profile, version: str | None) -> tuple[Profile, list[str]]:
     """Pin a Firefox or Tor Browser profile to an installed version, or let it
     follow (None). Warnings to show (an old Tor Browser)."""
     if profile.engine == "camoufox":
-        raise VersionError("a Camoufox profile moves with its fingerprint: use Move to version")
+        raise VersionError("a Camoucat profile moves with its fingerprint: use Move to version")
     warnings: list[str] = []
     if version is not None:
         if version not in installed_versions(profile.engine):
@@ -294,9 +294,9 @@ def move(profile: Profile, version: str) -> tuple[list[str], list[str]]:
     from .fingerprint.validator import errors
 
     if profile.engine != "camoufox":
-        raise VersionError("only a Camoufox profile moves; pin a Firefox or Tor Browser profile")
+        raise VersionError("only a Camoucat profile moves; pin a Firefox or Tor Browser profile")
     if version not in installed_versions("camoufox"):
-        raise VersionError(f"Camoufox {version} is not installed")
+        raise VersionError(f"Camoucat {version} is not installed")
     fp = store.fingerprint_of(profile)
     if fp is None:
         raise VersionError(f"{profile.name} has no fingerprint")

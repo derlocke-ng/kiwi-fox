@@ -205,7 +205,7 @@ def _new_profile(a: argparse.Namespace, ex) -> int:
     version = a.engine_version or engine_versions.for_new_profile("camoufox")
     if not version:
         return _fail(
-            "Camoufox is not installed; run `kiwi-fox setup` first "
+            "Camoucat is not installed; run `kiwi-fox setup` first "
             "(or choose --engine firefox / torbrowser)"
         )
 
@@ -759,7 +759,7 @@ def cmd_engine(a: argparse.Namespace) -> int:
             return _fail(str(exc))
         now = engine_versions.default_for(a.engine) or "the newest installed"
         what = (
-            "new Camoufox profiles get" if a.engine == "camoufox" else "profiles without a pin use"
+            "new Camoucat profiles get" if a.engine == "camoufox" else "profiles without a pin use"
         )
         _p(f"{TITLES[a.engine]}: {what} {now}")
         return 0
@@ -787,7 +787,7 @@ def cmd_engine(a: argparse.Namespace) -> int:
         try:
             if profile.engine == "camoufox":
                 if a.version in ("newest", "auto"):
-                    return _fail("a Camoufox profile moves to a version by number")
+                    return _fail("a Camoucat profile moves to a version by number")
                 refused, warnings = engine_versions.move(profile, a.version)
                 if refused:
                     for line in refused:
@@ -795,7 +795,7 @@ def cmd_engine(a: argparse.Namespace) -> int:
                     return _fail(
                         f"{profile.name} stays on its version: its fingerprint would not fit {a.version}"
                     )
-                _p(f"{profile.name} moved to Camoufox {a.version}")
+                _p(f"{profile.name} moved to Camoucat {a.version}")
             else:
                 version = None if a.version in ("newest", "auto") else a.version
                 profile, warnings = engine_versions.pin(profile, version)
@@ -1160,7 +1160,7 @@ def _camoufox_only(profile: Profile, what: str) -> int | None:
 
     return _fail(
         f"{profile.name} is a {TITLES[profile.engine]} profile: {what} is about the Windows "
-        "machine a Camoufox profile claims to be, and this one spoofs nothing"
+        "machine a Camoucat profile claims to be, and this one spoofs nothing"
     )
 
 
@@ -1378,7 +1378,7 @@ def cmd_setup(a: argparse.Namespace) -> int:
         _p(f"  {step}")
     _p("\nReady — create a profile (a proxy is one of kiwi-proxy's: `kiwi-proxy list`):")
     _p(
-        "  kiwi-fox new work --exit mullvad                      Camoufox, a Windows identity, on that proxy"
+        "  kiwi-fox new work --exit mullvad                      Camoucat, a Windows identity, on that proxy"
     )
     _p(
         "  kiwi-fox new plain --no-proxy --engine firefox        stock Firefox on this machine's connection"
@@ -1903,7 +1903,7 @@ def build_parser() -> argparse.ArgumentParser:
         "--engine", choices=["camoufox", "firefox", "librewolf", "torbrowser"], default="camoufox"
     )
     edf = esub.add_parser(
-        "default", help="the version new Camoufox profiles get, or unpinned ones use"
+        "default", help="the version new Camoucat profiles get, or unpinned ones use"
     )
     edf.add_argument("version", help="a version, or 'newest' for the engine's own choice")
     edf.add_argument(
@@ -1913,7 +1913,7 @@ def build_parser() -> argparse.ArgumentParser:
         "check", help="look for new releases now (installs them when the preference says so)"
     )
     eu = esub.add_parser(
-        "use", help="pin a profile to a version ('newest' to follow); move a Camoufox one"
+        "use", help="pin a profile to a version ('newest' to follow); move a Camoucat one"
     )
     eu.add_argument("ref")
     eu.add_argument("version")
@@ -1930,9 +1930,9 @@ def build_parser() -> argparse.ArgumentParser:
         "helpers", help="install Firefox's GPU probe helpers (glxtest) into the engine"
     )
     eh.add_argument("--remove", action="store_true")
-    et = esub.add_parser("tweaks", help="show which Camoufox JS/CSS patches are reverted")
+    et = esub.add_parser("tweaks", help="show which Camoucat JS/CSS patches are reverted")
     et.add_argument("version", nargs="?")
-    etw = esub.add_parser("tweak", help="revert a Camoufox JS/CSS patch (reversible)")
+    etw = esub.add_parser("tweak", help="revert a Camoucat JS/CSS patch (reversible)")
     etw.add_argument(
         "names", nargs="*", help="one or more of: " + " ".join(sorted(engine_fetch.TWEAKS))
     )
@@ -1977,7 +1977,7 @@ def build_parser() -> argparse.ArgumentParser:
     se.add_argument("--font-add", action="append", metavar="FAMILY")
     se.add_argument("--font-remove", action="append", metavar="FAMILY")
     se.add_argument("--appearance", choices=["host", "light", "dark"])
-    se.add_argument("--location", choices=["ask", "exit"], help="Camoufox: see `new --help`")
+    se.add_argument("--location", choices=["ask", "exit"], help="Camoucat: see `new --help`")
     se.add_argument("--sound", choices=["on", "off"], help="whether pages can play audio")
     se.add_argument(
         "--host-network",
@@ -2054,10 +2054,10 @@ def build_parser() -> argparse.ArgumentParser:
 
     su = sub.add_parser(
         "setup",
-        help="first-run setup: the browser image and Camoufox, then kiwi-proxy's "
+        help="first-run setup: the browser image and Camoucat, then kiwi-proxy's "
         "(gateway image, DNS data, module images)",
     )
-    su.add_argument("--engine-version", help="pin a specific Camoufox version")
+    su.add_argument("--engine-version", help="pin a specific Camoucat version")
     su.set_defaults(func=cmd_setup)
 
     sub.add_parser("doctor", help="check the environment").set_defaults(func=cmd_doctor)

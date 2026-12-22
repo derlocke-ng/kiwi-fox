@@ -268,7 +268,7 @@ class EnginesPage(Adw.PreferencesPage):
         )
         explain(
             self.mode_row,
-            "Kiwi Fox looks once a day. A new version never replaces an old one: a Camoufox "
+            "Kiwi Fox looks once a day. A new version never replaces an old one: a Camoucat "
             "profile stays on its version until you move it, and a pinned Firefox or Tor "
             "Browser profile stays on its pin.",
             app=APP,
@@ -342,7 +342,7 @@ class EnginesPage(Adw.PreferencesPage):
                 if engine == "camoufox":
                     explain(
                         combo,
-                        "A Camoufox profile stays on the version its fingerprint was made for "
+                        "A Camoucat profile stays on the version its fingerprint was made for "
                         "until you move it (a profile's menu, Version…).",
                         app=APP,
                     )

@@ -38,7 +38,7 @@ ENGINE_ABOUT = {
     "torbrowser": "Tor Browser, through the tor module",
 }
 ENGINES_HELP = (
-    "Camoufox: a spoofed, frozen Windows 11 machine; websites see an ordinary Windows "
+    "Camoucat: a spoofed, frozen Windows 11 machine; websites see an ordinary Windows "
     "PC with its own region, screen and graphics card.\n\nFirefox: stock, nothing "
     "spoofed; websites see this machine's own values. Less unique, and nothing faked "
     "that could slip.\n\nLibreWolf: the hardened Firefox build, as it comes: its own "
@@ -665,7 +665,7 @@ class NewProfileDialog(Adw.Dialog):
 
             version = engine_versions.for_new_profile("camoufox")
             if not version:
-                self._say("Camoufox is not installed yet — run “Set up environment” first.")
+                self._say("Camoucat is not installed yet — run “Set up environment” first.")
                 return
         else:
             version = None  # follows the newest installed (or the Engines default)

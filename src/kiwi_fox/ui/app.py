@@ -39,7 +39,7 @@ class Application(Adw.Application):
             application_icon=APP_ID,
             version=__version__,
             comments="Isolated browser identities in rootless Podman: a spoofed Windows 11 "
-            "machine in Camoufox, stock Firefox, or Tor Browser — each behind its own exit.",
+            "machine in Camoucat, stock Firefox, or Tor Browser — each behind its own exit.",
             license_type=Gtk.License.GPL_3_0,
             website="https://github.com/derlocke-ng/kiwi-fox",
         )

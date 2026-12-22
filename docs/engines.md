@@ -20,29 +20,29 @@ read-only into the container, so a profile cannot change it.
 ## Install an engine
 
 ```bash
-kiwi-fox engine fetch                       # Camoufox, the newest release
+kiwi-fox engine fetch                       # Camoucat, the newest release
 kiwi-fox engine fetch --engine firefox      # Mozilla's Firefox
 kiwi-fox engine fetch --engine librewolf    # LibreWolf
 kiwi-fox engine fetch --engine torbrowser   # Tor Browser
 kiwi-fox engine list                        # what is installed, and where
 ```
 
-`kiwi-fox setup` installs Camoufox. The other engines are installed only
+`kiwi-fox setup` installs Camoucat. The other engines are installed only
 when you ask for them. Engines are kept in
 `~/.local/share/kiwi-fox/engines/`, one folder per engine and version. In the
 app, the **Engines** page of Preferences shows each engine, and **Manage…**
 opens the list of its versions with Install and Remove.
 
-## Camoufox
+## Camoucat
 
-[Camoufox](https://github.com/daijro/camoucat) is a Firefox build that can
-report spoofed values to a page. A Camoufox profile uses this to claim a
-Windows 11 machine; [The Camoufox identity](camoufox.md) describes what it
+[Camoucat](https://github.com/daijro/camoucat), called Camoufox until December 2026, is a Firefox build that can
+report spoofed values to a page. A Camoucat profile uses this to claim a
+Windows 11 machine; [The Camoucat identity](camoufox.md) describes what it
 claims and how you change it.
 
 In December 2026 the project renamed itself Camoucat. Its releases from
 159.0-beta.45 on are called Camoucat, and their browser program is `camoucat`
-instead of `camoufox`. kiwi-fox installs and runs both as its Camoufox
+instead of `camoufox`. kiwi-fox installs and runs both as its Camoucat
 engine; an engine you installed before the rename keeps working.
 
 kiwi-fox downloads the engine from the project's releases on GitHub and
@@ -51,7 +51,7 @@ download that does not match is deleted, and a release without a checksum is
 not installed. **Known gap:** the project signs no releases, so kiwi-fox can
 check only the checksum.
 
-A Camoufox profile never starts without its fingerprint. kiwi-fox installs and
+A Camoucat profile never starts without its fingerprint. kiwi-fox installs and
 starts an engine only if it can tell that the engine reads the fingerprint:
 the release must declare a launch interface that kiwi-fox knows (the
 `interface` field of the release's `manifest.json`), the engine must read the
@@ -60,7 +60,7 @@ engine's Windows fonts. If one of these is not the case, the launch stops with t
 engine as refused.
 
 After a download, kiwi-fox adjusts the build so that it behaves like stock
-Firefox. It reverts these changes of Camoufox's and keeps a backup of every
+Firefox. It reverts these changes of Camoucat's and keeps a backup of every
 file it edits:
 
 | Tweak | What it restores |
@@ -184,22 +184,22 @@ kiwi-fox run anon
 
 ## Versions
 
-A Camoufox profile is tied to the Camoufox version it was created with,
+A Camoucat profile is tied to the Camoucat version it was created with,
 because its fingerprint (for example its user agent) is made for that version.
 A Firefox, LibreWolf or Tor Browser profile follows the engine's default version, or the
 newest installed one when no default is set, unless you pin it to a version.
 
 ```bash
 kiwi-fox engine list --available            # every release, installed or not, and who uses it
-kiwi-fox engine use shop 158.0.1            # move a Camoufox profile to another version
+kiwi-fox engine use shop 158.0.1            # move a Camoucat profile to another version
 kiwi-fox engine use plain 147.0             # pin a Firefox or Tor Browser profile
 kiwi-fox engine use plain newest            # let it follow the newest again
-kiwi-fox engine default 158.0.1             # the version new Camoufox profiles get
+kiwi-fox engine default 158.0.1             # the version new Camoucat profiles get
 kiwi-fox engine default newest --engine firefox
 kiwi-fox engine remove 152.0.4              # remove a version no profile uses
 ```
 
-- `engine use` moves a Camoufox profile only when its fingerprint fits the
+- `engine use` moves a Camoucat profile only when its fingerprint fits the
   other version, and its user agent moves with it.
 - A version that a profile uses cannot be removed; the error names the
   profiles.
@@ -222,4 +222,4 @@ What it does then is a preference:
 `kiwi-fox engine check` looks now. When a publisher cannot be reached, it says
 so and when it last had an answer, and ends with an error; kiwi-fox asks again
 after an hour. Installing a release never removes an older
-version, and an installed release does not move a Camoufox profile to it.
+version, and an installed release does not move a Camoucat profile to it.

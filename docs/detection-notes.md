@@ -34,8 +34,8 @@ and surfaced in the UI.
 `Math.sin`, `cos`, `tan` and `pow` used to be in this table as "identical for
 every Firefox". They are not: Linux's C library and the Windows one round the
 last bit differently for about 1% of inputs, so one call can show that a
-"Windows" browser runs on Linux. Since 0.12, on Camoufox 158, a profile computes
-them as the Windows C library does (see [Camoufox 158](#camoufox-158)).
+"Windows" browser runs on Linux. Since 0.12, on Camoucat 158, a profile computes
+them as the Windows C library does (see [Camoucat 158](#camoucat-158)).
 
 ## Varies per profile
 
@@ -82,9 +82,9 @@ engine's own schema lists are sent at all.
 | GPU probe helper | `glxtest` + `vaapitest`, not shipped | one `gfxtest`, shipped with the engine |
 | `navigator.languages`, `Accept-Language` | set key by key | one `locale:all` list; Firefox derives both from it, with its own q-values (0.9, 0.8, …) |
 
-## Camoufox 158
+## Camoucat 158
 
-Camoufox 158 (November 2026) knows how a Windows identity still gives away a
+Camoucat 158 (November 2026) knows how a Windows identity still gives away a
 Linux host, and fixes it, but only through its own launcher. kiwi-fox has its
 own launcher, so since 0.12 it sets the same things itself. Each was measured
 upstream against stock Firefox 158 on Windows 11. The first two were checked
@@ -95,7 +95,7 @@ again on the test VM, and for the third, that its settings are in effect:
 - Media devices have Windows names after a page is allowed to use them
   ("Microphone Array (Intel® Smart Sound Technology …)"), and none before, as in
   Firefox. A sound card's microphone and speakers share one `groupId`. The names
-  come from Camoufox's catalogue, drawn once per profile; the number of devices
+  come from Camoucat's catalogue, drawn once per profile; the number of devices
   is the profile's own.
 - Middle click does not paste, a double click selects a word with its trailing
   space, and scrollbars are drawn as Windows 11 draws them.
@@ -103,7 +103,7 @@ again on the test VM, and for the third, that its settings are in effect:
   of the line, AltGr reports Alt).
 - The browser does not try IPv6.
 
-Not needed: Camoufox's codec spoofing. The browser already says it can play
+Not needed: Camoucat's codec spoofing. The browser already says it can play
 H.264, HEVC, AV1 and AAC (all "probably", measured on the VM), so the host's
 codecs do not show.
 
@@ -207,7 +207,7 @@ Open.
 
 ## fingerprint.com and amiunique.org, November 2026
 
-Measured on 2026-11-13 on the test VM: Camoufox 158.0.1, kiwi-fox 0.12, one
+Measured on 2026-11-13 on the test VM: Camoucat 158.0.1, kiwi-fox 0.12, one
 profile per variant, all on one WireGuard exit (a data-centre address in Paris).
 Each profile opened fingerprint.com's playground and amiunique.org. Read the
 numbers with three limits in mind. The VM has a virtual GPU, not a real one. The
@@ -259,7 +259,7 @@ the same value shows which settings make a profile rarer than it needs to be:
 ### What follows
 
 - **Good:** the defaults since 0.12 (1920x1080, Windows 11 core fonts, the
-  Windows behaviour of Camoufox 158). Nothing in the browser itself was flagged.
+  Windows behaviour of Camoucat 158). Nothing in the browser itself was flagged.
 - **Good:** location "Ask", the default. A page sees "prompt", like most
   browsers. If you allow it, the page gets "position unavailable": the browser
   has no location service to ask (measured), so it cannot reveal where this
