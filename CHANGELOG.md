@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.27.1
 
 - **Quitting a browser from Kiwi Fox loses fewer tabs.** Firefox before 163 just ends when
   another program closes it, without saving its tabs a last time, so up to 15 seconds of

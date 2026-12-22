@@ -1,7 +1,7 @@
 # kiwi.manifest — app metadata for kiwi-updater
 NAME=kiwi-fox
 DESCRIPTION=Isolated browser identities in rootless Podman: Camoucat (a spoofed Windows 11), Firefox, Zen or Tor Browser
-VERSION=0.27.0
+VERSION=0.27.1
 AUTHOR=derlocke-ng
 HOMEPAGE=https://github.com/derlocke-ng/kiwi-fox
 LICENSE=GPL-3.0-or-later
