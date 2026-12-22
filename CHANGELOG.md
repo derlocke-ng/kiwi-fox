@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.26.1
 
 - Two apps or commands that build the browser image at the same moment no longer both build it:
   the second waits, then finds it current.
