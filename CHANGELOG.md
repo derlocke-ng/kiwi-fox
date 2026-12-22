@@ -1,5 +1,13 @@
 # Changelog
 
+## Unreleased
+
+- **A double click on Start browser no longer closes the browser again.** While the
+  snapshot folder was looked at, a second click started a second look, whose end
+  found the browser up and closed it. The row now says Working… from the first click.
+- When the snapshot folder cannot be looked at, the browser still starts, and a note
+  says that the folder was not checked.
+
 ## 0.25.0
 
 - **Camoufox is called Camoucat in the app, the command and the docs**, as it calls

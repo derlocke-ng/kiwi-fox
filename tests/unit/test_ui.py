@@ -1073,3 +1073,71 @@ def test_a_lost_tor_exit_is_not_replaced_by_another_one():
     _exit("tor2", host="10.89.231.6", port=9050, module="tor", country="se")
     _without(p.exit)
     assert ProfileEditor(p).exits.undecided
+
+
+def test_a_second_click_during_the_snapshot_look_does_not_close_the_browser(monkeypatch, tmp_path):
+    """The look at the snapshot folder can be slow: a double click started two looks, and
+    the second one's end found the browser up and closed it."""
+    from types import SimpleNamespace
+
+    from kiwi_fox.core import launch
+    from kiwi_fox.core import snapshots as profile_snapshots
+    from kiwi_fox.ui import window as w
+    from kiwi_fox.ui import worker
+
+    if w.snapshot_ui is None:
+        pytest.skip("kiwi-proxy without snapshots")
+    _engines(monkeypatch, tmp_path)
+    looks, did = [], []
+
+    def run(work, ok, failed=None):  # the click's look only, not the window's own jobs
+        if "_on_browser" in ok.__qualname__:
+            looks.append((work, ok, failed))
+
+    monkeypatch.setattr(worker, "run", run)
+    monkeypatch.setattr(launch, "running", lambda p: bool(did))
+    monkeypatch.setattr(
+        profile_snapshots, "before_start", lambda p: SimpleNamespace(needs_asking=False)
+    )
+    win = w.Window()
+    monkeypatch.setattr(win, "_do", lambda p, what: did.append(what))
+    profile = SimpleNamespace(id="p1", name="work")
+    win._on_browser(None, profile)
+    win._on_browser(None, profile)  # the double click
+    assert len(looks) == 1, "one look, the second click is ignored"
+    work, ok, _failed = looks[0]
+    ok(work())
+    assert did == ["open"]
+    ok(work())  # had there been a second look: it starts nothing and closes nothing
+    assert did == ["open"]
+
+
+def test_a_failed_snapshot_look_says_so_and_starts_this_copy(monkeypatch, tmp_path):
+    from types import SimpleNamespace
+
+    from kiwi_fox.core import launch
+    from kiwi_fox.ui import window as w
+    from kiwi_fox.ui import worker
+
+    if w.snapshot_ui is None:
+        pytest.skip("kiwi-proxy without snapshots")
+    _engines(monkeypatch, tmp_path)
+    looks, did, toasts = [], [], []
+
+    def run(work, ok, failed=None):  # the click's look only, not the window's own jobs
+        if "_on_browser" in ok.__qualname__:
+            looks.append(failed)
+
+    monkeypatch.setattr(worker, "run", run)
+    monkeypatch.setattr(launch, "running", lambda p: False)
+    win = w.Window()
+    monkeypatch.setattr(win, "_do", lambda p, what: did.append(what))
+    win._toast = toasts.append
+    profile = SimpleNamespace(id="p1", name="work")
+    win._on_browser(None, profile)
+    assert "p1" in win._busy
+    looks[0](OSError("the folder is not mounted"))
+    assert did == ["open"] and "p1" not in win._busy
+    assert toasts == [
+        "Snapshot folder not checked (the folder is not mounted); started work as it is here"
+    ]

@@ -671,29 +671,58 @@ class Window(Adw.ApplicationWindow):
         self._do(profile, "stop" if launch.container_running(profile) else "up")
 
     def _on_browser(self, _button, profile) -> None:
+        if profile.id in self._busy:  # a second click while the first is still at work
+            return
         if launch.running(profile):
             self._do(profile, "quit")
             return
         if snapshot_ui is None:
             self._start_or_stop(profile)
             return
+        # Busy from the first click on: the look at the snapshot folder can take a
+        # while, and a second click started a second look, whose end closed the
+        # browser the first had started.
+        self._busy.add(profile.id)
+        self._busy_what[profile.id] = "open"
+        self.refresh(rebuild=False)
 
         def look():
             return profile_snapshots.before_start(profile)
 
         def decide(check) -> None:
+            self._not_busy(profile)
             if not check.needs_asking:
-                self._start_or_stop(profile)
+                self._open(profile)
                 return
             self._ask_before_start(profile, check)
 
-        worker.run(look, decide, lambda _exc: self._start_or_stop(profile))
+        def failed(exc: Exception) -> None:
+            self._not_busy(profile)
+            self._toast(
+                f"Snapshot folder not checked ({exc}); started {profile.name} as it is here"
+            )
+            self._open(profile)
+
+        worker.run(look, decide, failed)
+
+    def _not_busy(self, profile) -> None:
+        self._busy.discard(profile.id)
+        self._busy_what.pop(profile.id, None)
+        self.refresh(rebuild=False)
+
+    def _open(self, profile) -> None:
+        """Start the browser, the intent of the click: never a quit, even when the
+        browser came up meanwhile."""
+        if launch.running(profile):
+            self.refresh()
+            return
+        self._do(profile, "open")
 
     def _ask_before_start(self, profile, check) -> None:
         def newer() -> None:
             rel = check.relation
             if not (rel and rel.newer_elsewhere):
-                self._start_or_stop(profile)
+                self._open(profile)
                 return
 
             def restore_then_start() -> None:
@@ -705,7 +734,7 @@ class Window(Adw.ApplicationWindow):
                     if missing := profile_snapshots.missing_engine(restored):
                         self._offer_engine(restored, missing)
                         return
-                    self._start_or_stop(restored)
+                    self._open(restored)
 
                 worker.run(
                     work,
@@ -716,7 +745,7 @@ class Window(Adw.ApplicationWindow):
             def keep_mine() -> None:
                 worker.run(
                     lambda: profile_snapshots.keep_mine(profile, check),
-                    lambda _m: (self._snapshots_changed(), self._start_or_stop(profile)),
+                    lambda _m: (self._snapshots_changed(), self._open(profile)),
                     lambda exc: self._alert("No snapshot taken", str(exc)),
                 )
 
@@ -726,7 +755,7 @@ class Window(Adw.ApplicationWindow):
                 rel,
                 verb="start",
                 on_restore=restore_then_start,
-                on_as_is=lambda: self._start_or_stop(profile),
+                on_as_is=lambda: self._open(profile),
                 on_keep_mine=keep_mine,
             )
 
