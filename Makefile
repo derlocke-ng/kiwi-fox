@@ -38,7 +38,7 @@ test:
 # The screenshots kiwi shows for the app (kiwi.manifest), from the GUI as it is.
 # Needs GTK 4 + libadwaita; xvfb-run gives it a display of its own.
 screenshots:
-	xvfb-run -a -s "-screen 0 1400x1400x24" $(PY) tools/screenshots.py data/screenshots
+	GSK_RENDERER=cairo xvfb-run -a -s "-screen 0 1400x1400x24" $(PY) tools/screenshots.py data/screenshots
 
 leak:
 	$(PY) -m pytest tests/leak -q $(ARGS)
