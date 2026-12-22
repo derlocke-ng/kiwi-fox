@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.26.0
 
 - **Camoucat 158 draws serif, monospace and the other generic fonts as Windows does.**
   It loaded its whole font bundle itself, and every generic family then drew in one
