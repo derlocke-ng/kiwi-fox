@@ -93,6 +93,10 @@ class Camoufox:
             "dom.webgpu.enabled": False,
             # Camoufox spoofs in C++. These would add their own tells.
             "privacy.resistFingerprinting": False,
+            # Fonts come through fontconfig, with the Windows folders named
+            # (fontconfig_xml): 158 loaded its whole bundle itself, and every
+            # generic family then drew in the same font.
+            **({"gfx.bundled-fonts.activate": 0} if _names_font_folders(fp) else {}),
             "privacy.fingerprintingProtection": False,
             # Dates and numbers follow the operating system's region, as they do
             # for a Firefox whose own language matches it. This engine's UI is
@@ -584,6 +588,12 @@ def chunk_env(prefix: str, payload: dict[str, object]) -> dict[str, str]:
     }
 
 
+def _names_font_folders(fp: Fingerprint) -> bool:
+    """Whether this profile's engine has its fonts in per-OS folders that
+    fontconfig_xml names (158 and later)."""
+    return bool(engine_fetch.font_groups(engine_fetch.target_dir(fp.engine_version)))
+
+
 def fontconfig_xml(
     fp: Fingerprint, engine_dir: str = ENGINE_MOUNT, *, host_engine: Path | None = None
 ) -> str:
@@ -597,15 +607,19 @@ def fontconfig_xml(
     the container is not the engine's. Up to 158 the engine found them anyway: it
     activated its bundled fonts/ folder itself (gfx.bundled-fonts.activate), every
     OS's set included. Camoucat 159 no longer does (upstream #997), and expects
-    its launcher to name the folders a Windows identity reads; so for an engine
-    that does not activate them, this does, as upstream's launcher does.
+    its launcher to name the folders a Windows identity reads; so this does, as
+    upstream's launcher does, for every engine whose bundle has those folders.
+    158 has them too, but loaded its whole bundle itself, past fontconfig: every
+    generic family (serif, sans-serif, monospace, cursive, fantasy) then drew
+    in one font, as on no Windows machine. Its profiles turn that off
+    (prefs: gfx.bundled-fonts.activate) and get the folders named, like 159.
     `host_engine` is the engine folder on this machine (by default the
     fingerprint's).
     """
     from ..fingerprint import fonts as F
 
     host = host_engine or engine_fetch.target_dir(fp.engine_version)
-    groups = None if engine_fetch.activates_bundled_fonts(host) else engine_fetch.font_groups(host)
+    groups = engine_fetch.font_groups(host)
     keep = set(fp.font_files) | {F.EMOJI_FALLBACK}
     every = set(F.files_for(F.all_core_families() + F.all_optional_families()))
     reject = sorted(every - keep)

@@ -305,9 +305,30 @@ def test_camoucat_gets_the_windows_font_folders_named(fp, tmp_path):
     assert "/fonts/windows/" not in xml
 
 
-def test_an_engine_that_activates_its_fonts_itself_keeps_its_fontconfig(fp, tmp_path):
+def test_158_gets_its_windows_folders_named_and_its_own_font_loading_off(
+    fp, profile, tmp_path, monkeypatch
+):
+    """158 loaded its whole bundle itself, past fontconfig: serif, sans-serif,
+    monospace, cursive and fantasy all drew in one font (measured on the VM)."""
     host = _font_bundle(_engine(tmp_path / "e", name="camoufox"), activates=True)
-    assert fontconfig_xml(fp, host_engine=host) == fontconfig_xml(fp, host_engine=tmp_path / "none")
+    xml = fontconfig_xml(fp, host_engine=host)
+    for g in ("LMW", "LW", "MW", "W"):
+        assert f"<dir>/opt/camoufox/fonts/{g}</dir>" in xml
+    assert "<dir>/opt/camoufox/fonts/M</dir>" not in xml
+    monkeypatch.setattr(cf, "target_dir", lambda version: host)
+    assert Camoufox().prefs(fp, profile)["gfx.bundled-fonts.activate"] == 0
+
+
+def test_an_engine_with_fonts_per_os_keeps_its_own_loading(fp, profile, tmp_path, monkeypatch):
+    """Up to 156: fonts/windows/, loaded by the engine; nothing changes there."""
+    host = _engine(tmp_path / "e", name="camoufox")
+    (host / "fonts" / "groups.json").unlink()
+    (host / "fonts" / "W").rmdir()
+    (host / "fonts" / "windows").mkdir()
+    xml = fontconfig_xml(fp, host_engine=host)
+    assert "/opt/camoufox/fonts/windows/" in xml and "<dir>/opt/camoufox/fonts/" not in xml
+    monkeypatch.setattr(cf, "target_dir", lambda version: host)
+    assert "gfx.bundled-fonts.activate" not in Camoufox().prefs(fp, profile)
 
 
 # ------------------------------------------------------------------- omni.ja

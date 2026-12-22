@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- **Camoucat 158 draws serif, monospace and the other generic fonts as Windows does.**
+  It loaded its whole font bundle itself, and every generic family then drew in one
+  font, which no Windows machine does; a page could see it. 158 profiles now get their
+  Windows fonts the way 159 does.
 - **A double click on Start browser no longer closes the browser again.** While the
   snapshot folder was looked at, a second click started a second look, whose end
   found the browser up and closed it. The row now says Working… from the first click.
