@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.28.0
 
 - **A profile has two buttons: Start browser and Edit.** The container behind it comes and
   goes with the browser and no longer has a button of its own. If you keep it running after
