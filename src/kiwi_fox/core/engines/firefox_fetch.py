@@ -304,11 +304,13 @@ def fetch(
     with place.staging(dest) as staging:
         if (dest / BINARY).exists() and not force:
             return dest  # another process installed it meanwhile
-        _safe_extract(release_tarball(ver, progress=progress), staging)
+        tarball = release_tarball(ver, progress=progress)
+        _safe_extract(tarball, staging)
         bundle = staging / "firefox"
         if not (bundle / BINARY).exists():
             raise FetchError("tarball did not contain a firefox binary")
         write_policies(bundle)
         (bundle / ".version").write_text(ver + "\n")
         place.activate(bundle, dest)
+        place.drop(tarball)
     return dest

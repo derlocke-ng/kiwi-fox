@@ -11,10 +11,39 @@ import contextlib
 import fcntl
 import os
 import shutil
+import time
 from collections.abc import Iterator
 from pathlib import Path
 
 from .. import paths
+
+# What the engines are downloaded as, and one that was cut off.
+ARCHIVES = (
+    "camoufox-*.zip",
+    "camoucat-*.zip",
+    "firefox-*.tar.xz",
+    "librewolf-*.tar.xz",
+    "zen-*.tar.xz",
+    "tor-browser-*.tar.xz",
+    "tor-browser-*.tar.xz.asc",
+    "*.part",
+)
+LEFTOVER_AFTER = 24 * 3600
+
+
+def drop(*files: Path) -> None:
+    """The downloads an install is done with, up to 1.7 GB each: nothing reads them
+    again. And the ones older versions of Kiwi Fox kept; not today's, which another
+    install may be reading."""
+    old = time.time() - LEFTOVER_AFTER
+    for pattern in ARCHIVES:
+        for f in paths.cache_dir().glob(pattern):
+            with contextlib.suppress(OSError):
+                if f.stat().st_mtime < old and f.is_file():
+                    f.unlink()
+    for f in files:
+        with contextlib.suppress(OSError):
+            f.unlink()
 
 
 def _sibling(dest: Path, kind: str) -> Path:

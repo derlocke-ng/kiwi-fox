@@ -32,8 +32,8 @@ kiwi-fox engine list                        # what is installed, and where
 `kiwi-fox setup` installs Camoucat. The other engines are installed only
 when you ask for them. Engines are kept in
 `~/.local/share/kiwi-fox/engines/`, one folder per engine and version. In the
-app, the **Engines** page of Preferences shows each engine, and **Manage…**
-opens the list of its versions with Install and Remove.
+app, the **Engines** page of Preferences lists every version of each engine, with
+Install and Remove. The downloaded archive is deleted once the engine is installed.
 
 ## Camoucat
 

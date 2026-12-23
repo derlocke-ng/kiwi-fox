@@ -149,4 +149,5 @@ def fetch(version: str | None = None, *, force: bool = False, progress=None) -> 
         policies.write_text(json.dumps(POLICIES, indent=2) + "\n")
         (bundle / ".version").write_text(ver + "\n")
         place.activate(bundle, dest)
+        place.drop(tar_path)
     return dest

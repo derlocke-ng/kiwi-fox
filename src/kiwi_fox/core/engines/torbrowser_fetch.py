@@ -170,4 +170,5 @@ def fetch(version: str | None = None, *, force: bool = False, progress=None) -> 
             _mark_packaged(bundle)
             (bundle / ".version").write_text(ver + "\n")
             place.activate(bundle, dest)
+            place.drop(tar_path, asc_path)
     return dest

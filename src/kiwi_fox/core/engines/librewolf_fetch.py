@@ -145,4 +145,5 @@ def fetch(version: str | None = None, *, force: bool = False, progress=None) -> 
                 raise FetchError("tarball did not contain a librewolf binary")
             (bundle / ".version").write_text(ver + "\n")
             place.activate(bundle, dest)
+            place.drop(tar_path)
     return dest

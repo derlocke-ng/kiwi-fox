@@ -114,7 +114,7 @@ def test_gpu_helpers_come_from_a_signed_tarball(mozilla, tmp_path, monkeypatch):
     assert fetch.install_gl_helpers_from_mozilla(engine, "158.0.1") == ["gfxtest"]
     assert (engine / "gfxtest").read_bytes() == b"helper"
     (engine / "gfxtest").unlink()
-    cached.unlink()
+    assert not cached.exists(), "nothing reads it again"
     mozilla.files[path] = _tarball({"firefox/gfxtest": b"evil"})
     with pytest.raises(fetch.RepairError, match="no GPU helpers"):
         fetch.install_gl_helpers_from_mozilla(engine, "158.0.1")
@@ -151,6 +151,24 @@ def test_two_patch_releases_do_not_share_a_folder():
 def _firefox(monkeypatch, mozilla, data: bytes):
     path = firefox_fetch.TARBALL_PATH.format(v="159.0.1")
     mozilla.files[path] = mozilla.signed[path] = _tarball({"firefox/firefox": data})
+
+
+def test_the_download_goes_once_installed_and_so_do_old_ones(mozilla, monkeypatch):
+    import os
+    import time
+
+    cache = paths.cache_dir()
+    cache.mkdir(parents=True, exist_ok=True)
+    kept = ("engine-releases.json", "notes.zip", "zen-1.27.1b.tar.xz")  # the last: today's
+    old = ("camoufox-v158.0.1-beta.41.zip", "firefox-152.0.4.tar.xz", "tor-browser-16.0.1.tar.xz")
+    for name in (*kept, *old):
+        (cache / name).write_text("x")
+    for name in (*kept[:2], *old):
+        os.utime(cache / name, (time.time() - 3 * 86400,) * 2)
+    _firefox(monkeypatch, mozilla, b"one")
+    dest = firefox_fetch.fetch("159.0.1")
+    assert (dest / "firefox").read_bytes() == b"one"
+    assert sorted(p.name for p in cache.iterdir() if p.is_file()) == sorted(kept)
 
 
 def test_a_reinstall_that_fails_keeps_the_version_there(mozilla, monkeypatch):

@@ -374,6 +374,7 @@ def fetch(
             raise EngineRefused(problem.replace(str(staging), asset.name))
         (staging / ".tag").write_text(asset.tag + "\n")
         place.activate(staging, dest)
+    place.drop(zip_path)
     # Address-bar search is unusable until this runs; see repair_search.
     with contextlib.suppress(RepairError):
         repair_search(dest)
@@ -930,6 +931,7 @@ def install_gl_helpers_from_mozilla(engine_dir: Path, version: str) -> list[str]
             installed.append(helper)
     if not installed:
         raise RepairError(f"firefox-{version} tarball contained none of {', '.join(missing)}")
+    place.drop(cached)
     return installed
 
 
