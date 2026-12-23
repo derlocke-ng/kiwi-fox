@@ -118,7 +118,7 @@ def build_images(progress: Progress | None = None, force: bool = False) -> list[
 def prepare_camoufox(version: str, say=lambda _m: None) -> list[str]:
     """Make an installed Camoufox behave like Firefox (the tweaks, the default
     search) and give it its GPU probe helpers; what was done. Setup does it, and
-    so does an install from the engines dialog."""
+    so does every install, from the app or with `engine fetch`."""
     steps: list[str] = []
     engine_dir = engine_fetch.target_dir(version)
     say("Making the engine behave like Firefox…")

@@ -49,7 +49,7 @@ from .dialogs import (  # noqa: E402
     ProfileEditor,
     exit_label,
 )
-from .engines import EnginesDialog, EnginesPage, VersionDialog  # noqa: E402
+from .engines import EnginesPage  # noqa: E402
 from .help import APP, explain, info_button, widen  # noqa: E402
 from .notice import Notice  # noqa: E402
 
@@ -109,7 +109,8 @@ class Window(Adw.ApplicationWindow):
         self.connect("close-request", self._on_close_request)
         self._rows: dict[str, Adw.ActionRow] = {}
         self._busy: set[str] = set()
-        self._busy_what: dict[str, str] = {}  # profile id -> open | quit | up | stop
+        self._busy_what: dict[str, str] = {}  # profile id -> open | quit | stop | install
+        self._install_said: dict[str, str] = {}  # profile id -> how far a download is
         # Snapshots: what the folder says about each profile here, and what it
         # holds that is not here; which profiles ran at the last tick (a browser
         # that ended since gets its snapshot).
@@ -452,28 +453,35 @@ class Window(Adw.ApplicationWindow):
         browser_button.connect("clicked", self._on_browser, profile)
         row.add_suffix(browser_button)
         row.browser_button = browser_button  # type: ignore[attr-defined]
-        container_button = Gtk.Button(valign=Gtk.Align.CENTER)
-        container_button.connect("clicked", self._on_container, profile)
-        row.add_suffix(container_button)
-        row.container_button = container_button  # type: ignore[attr-defined]
+        edit = Gtk.Button(label="Edit", valign=Gtk.Align.CENTER)
+        edit.set_action_name("win.edit")
+        edit.set_action_target_value(GLib.Variant.new_string(profile.id))
+        row.add_suffix(edit)
+        self._ensure_row_actions()
+        more = Gtk.MenuButton(
+            icon_name="view-more-symbolic",
+            valign=Gtk.Align.CENTER,
+            menu_model=self._row_menu(profile, waiting=False),
+        )
+        more.add_css_class("flat")
+        row.add_suffix(more)
+        row.more = more  # type: ignore[attr-defined]
+        row.waiting = False  # type: ignore[attr-defined]
+        return row
 
+    @staticmethod
+    def _row_menu(profile, *, waiting: bool) -> Gio.Menu:
         menu = Gio.Menu()
+        if waiting:
+            menu.append("Disconnect", f"win.disconnect::{profile.id}")
         menu.append("Details", f"win.details::{profile.id}")
-        menu.append("Edit…", f"win.edit::{profile.id}")
-        menu.append("Version…", f"win.version::{profile.id}")
         if profile.exit:
             menu.append("Open in Kiwi Proxy", "win.open-proxy")
         menu.append("Duplicate", f"win.duplicate::{profile.id}")
         if snapshot_ui is not None:
             menu.append("Snapshots…", f"win.snapshots::{profile.id}")
         menu.append("Delete", f"win.delete::{profile.id}")
-        more = Gtk.MenuButton(
-            icon_name="view-more-symbolic", valign=Gtk.Align.CENTER, menu_model=menu
-        )
-        more.add_css_class("flat")
-        row.add_suffix(more)
-        self._ensure_row_actions()
-        return row
+        return menu
 
     def _ensure_row_actions(self) -> None:
         if self.lookup_action("details"):
@@ -484,7 +492,7 @@ class Window(Adw.ApplicationWindow):
         for name, handler in (
             ("details", self._act_details),
             ("edit", self._act_edit),
-            ("version", self._act_version),
+            ("disconnect", self._act_disconnect),
             ("duplicate", self._act_duplicate),
             ("delete", self._act_delete),
             ("snapshots", self._act_snapshots),
@@ -520,10 +528,15 @@ class Window(Adw.ApplicationWindow):
         subtitle = f"{TITLES[profile.engine]} · {exit_label(profile)} · {where}"
         if profile.tags:
             subtitle += " · " + " ".join(f"#{t}" for t in profile.tags)
-        state = [
-            "browser open" if browser else "browser closed",
-            "container running" if container else "container stopped",
-        ]
+        # Its container is not the user's to manage: it comes and goes with the
+        # browser. Only one kept on purpose (Preferences) shows, with a way out.
+        waiting = container and not browser
+        state = ["browser open" if browser else "browser closed"]
+        if waiting and profile.id not in self._busy:
+            state.append("still connected")
+        if row.waiting != waiting:  # type: ignore[attr-defined]
+            row.waiting = waiting  # type: ignore[attr-defined]
+            row.more.set_menu_model(self._row_menu(profile, waiting=waiting))  # type: ignore[attr-defined]
         if browser and profile.id in self._silent:
             state.append("VPN not answering")
         if note := self._snapshot_note(profile):
@@ -532,25 +545,15 @@ class Window(Adw.ApplicationWindow):
         row.set_subtitle(subtitle)
         row.set_subtitle_lines(0)
         browser_button = row.browser_button  # type: ignore[attr-defined]
-        container_button = row.container_button  # type: ignore[attr-defined]
         busy = self._busy_what.get(profile.id) if profile.id in self._busy else None
-        for button in (browser_button, container_button):
-            button.set_sensitive(busy is None)
-            button.remove_css_class("suggested-action")
-        browser_button.set_label(
-            "Working…"
-            if busy in ("open", "quit")
-            else "Quit browser"
-            if browser
-            else "Start browser"
-        )
-        container_button.set_label(
-            "Working…"
-            if busy in ("up", "stop")
-            else "Stop container"
-            if container
-            else "Start container"
-        )
+        browser_button.set_sensitive(busy is None)
+        browser_button.remove_css_class("suggested-action")
+        if busy == "install":
+            browser_button.set_label(self._install_said.get(profile.id, "Installing…"))
+        else:
+            browser_button.set_label(
+                "Working…" if busy else "Quit browser" if browser else "Start browser"
+            )
         if not browser and busy is None:
             browser_button.add_css_class("suggested-action")
 
@@ -573,21 +576,12 @@ class Window(Adw.ApplicationWindow):
 
         worker.run(lambda: profile_snapshots.changed(profile), done, lambda _exc: None)
 
-    def _act_version(self, _action, param) -> None:
-        profile = self._profile(param.get_string())
-        if not profile:
-            return
-
-        def done(warnings) -> None:
-            self.refresh()
-            self._toast(f"{profile.name}: version changed")
-            for line in warnings:
-                self._toast(line)
-
-        VersionDialog(profile, done).present(self)
+    def _act_disconnect(self, _action, param) -> None:
+        if profile := self._profile(param.get_string()):
+            self._do(profile, "stop")
 
     def _open_engines(self) -> None:
-        EnginesDialog(self._run_setup, on_changed=self.refresh).present(self)
+        self._open_preferences(engines=True)
 
     def _look_for_engines(self) -> None:
         """Once a day: new engine releases, as the preference says."""
@@ -610,7 +604,7 @@ class Window(Adw.ApplicationWindow):
 
     def _act_edit(self, _action, param) -> None:
         if profile := self._profile(param.get_string()):
-            ProfileEditor(profile, self._after_edit).present(self)
+            ProfileEditor(profile, self._after_edit, self._after_edit).present(self)
 
     def _act_duplicate(self, _action, param) -> None:
         profile = self._profile(param.get_string())
@@ -667,9 +661,6 @@ class Window(Adw.ApplicationWindow):
         self.refresh()
         self._toast(f"Created {profile.name}")
 
-    def _on_container(self, _button, profile) -> None:
-        self._do(profile, "stop" if launch.container_running(profile) else "up")
-
     def _on_browser(self, _button, profile) -> None:
         if profile.id in self._busy:  # a second click while the first is still at work
             return
@@ -677,7 +668,7 @@ class Window(Adw.ApplicationWindow):
             self._do(profile, "quit")
             return
         if snapshot_ui is None:
-            self._start_or_stop(profile)
+            self._open(profile)
             return
         # Busy from the first click on: the look at the snapshot folder can take a
         # while, and a second click started a second look, whose end closed the
@@ -715,6 +706,11 @@ class Window(Adw.ApplicationWindow):
         browser came up meanwhile."""
         if launch.running(profile):
             self.refresh()
+            return
+        missing = profile_snapshots.missing_engine(profile)
+        # "newest" beside an installed one: it ran on a newer one before. It starts.
+        if missing and not (missing[1] == "newest" and installed_versions(missing[0])):
+            self._offer_engine(profile, missing, then_start=True)
             return
         self._do(profile, "open")
 
@@ -768,12 +764,8 @@ class Window(Adw.ApplicationWindow):
         else:
             newer()
 
-    def _start_or_stop(self, profile) -> None:
-        """The browser button, after the look before a start."""
-        self._do(profile, "quit" if launch.running(profile) else "open")
-
     def _do(self, profile, what: str) -> None:
-        """open | quit (the browser) · up | stop (the container)."""
+        """open | quit (the browser) · stop (a container kept after its browser)."""
         self._busy.add(profile.id)
         self._busy_what[profile.id] = what
         self.refresh(rebuild=False)
@@ -785,7 +777,7 @@ class Window(Adw.ApplicationWindow):
             if what == "stop":
                 launch.stop(profile)
                 return None
-            return launch.launch(profile, browser=what == "open")
+            return launch.launch(profile)
 
         def done(result) -> None:
             self._busy.discard(profile.id)
@@ -793,17 +785,12 @@ class Window(Adw.ApplicationWindow):
             self.refresh()
             if result == "quit":
                 kept = settings.load().keep_container
-                self._toast(
-                    f"Closing {profile.name}" + ("; its container keeps running" if kept else "")
-                )
+                self._toast(f"Closing {profile.name}" + ("; it stays connected" if kept else ""))
                 return
             if result is None:
                 self._was_running.discard(profile.id)
-                self._toast(f"Stopped {profile.name}'s container")
+                self._toast(f"{profile.name} is disconnected")
                 self._after_stop(profile)
-                return
-            if what == "up":
-                self._toast(f"{profile.name}'s container is running; the browser starts at once")
                 return
             self._was_running.add(profile.id)
             for issue in result.warnings:
@@ -819,9 +806,8 @@ class Window(Adw.ApplicationWindow):
             self._busy.discard(profile.id)
             self._busy_what.pop(profile.id, None)
             self.refresh()
-            verb = {"open": "start", "quit": "close", "up": "start", "stop": "stop"}[what]
-            thing = "the browser of" if what in ("open", "quit") else "the container of"
-            self._alert(f"Could not {verb} {thing} {profile.name}", str(exc))
+            verb = {"open": "start", "quit": "close", "stop": "disconnect"}[what]
+            self._alert(f"Could not {verb} {profile.name}", str(exc))
 
         worker.run(work, done, failed)
 
@@ -1071,28 +1057,81 @@ class Window(Adw.ApplicationWindow):
             lambda exc: self._alert(f"Could not restore {name}", str(exc)),
         )
 
-    def _offer_engine(self, profile, missing: tuple[str, str]) -> None:
+    def _offer_engine(self, profile, missing: tuple[str, str], *, then_start=False) -> None:
+        """The version a profile needs is not here: download it, or (Camoufox) use
+        an installed one its fingerprint fits."""
+        from ..core import engine_versions as ev
+
         engine, version = missing
+        other = None
+        if engine == "camoufox":
+            have = reversed(ev.installed_versions("camoufox"))
+            other = next((v for v in have if ev.key(v) > ev.key(version)), None)
+            if other and ev.fits(profile, other):
+                other = None
         title = f"{TITLES.get(engine, engine)} {'' if version == 'newest' else version}".strip()
         dialog = Adw.AlertDialog(
             heading=f"{profile.name} needs {title}",
             body=f"This device does not have {title}. It is downloaded from its publisher "
-            "and its signature or checksum is checked, as at any first install.",
+            "and its signature or checksum is checked, as at any first install."
+            + (
+                f"\n\nOr use {other}, which is installed and newer. The profile keeps its "
+                "logins and settings, and websites see the newer browser version."
+                if other
+                else ""
+            ),
         )
         dialog.add_response("later", "Later")
-        dialog.add_response("install", "Install it now")
+        if other:
+            dialog.add_response("other", f"Use {other}")
+        dialog.add_response("install", f"Install {version if version != 'newest' else 'It'}")
         dialog.set_response_appearance("install", Adw.ResponseAppearance.SUGGESTED)
         dialog.set_close_response("later")
 
+        def go_on() -> None:
+            self.refresh()
+            if then_start and (now := self._profile(profile.id)):
+                self._open(now)
+
+        def say(done: int, total: int) -> None:
+            self._install_said[profile.id] = f"Downloading {100 * done // total} %"
+            self.refresh(rebuild=False)
+
+        def progress(done: int, total: int) -> None:
+            percent = 100 * done // total if total else 0
+            if percent != seen[0]:  # not once per block read
+                seen[0] = percent
+                GLib.idle_add(say, done, total)
+
+        def installed(_r) -> None:
+            self._install_said.pop(profile.id, None)
+            self._not_busy(profile)
+            self._toast(f"{title} installed")
+            go_on()
+
+        def failed(exc: Exception) -> None:
+            self._install_said.pop(profile.id, None)
+            self._not_busy(profile)
+            self._alert(f"Could not install {title}", str(exc))
+
+        seen = [0]
+
         def on_response(_d, response: str) -> None:
-            if response != "install":
-                return
-            self._toast(f"Installing {title}…")
-            worker.run(
-                lambda: profile_snapshots.fetch_engine(engine, version),
-                lambda _r: (self._toast(f"{title} installed"), self.refresh()),
-                lambda exc: self._alert(f"Could not install {title}", str(exc)),
-            )
+            if response == "other":
+                worker.run(
+                    lambda: ev.move(profile, other),
+                    lambda _r: go_on(),
+                    lambda exc: self._alert(f"Could not change {profile.name}", str(exc)),
+                )
+            elif response == "install":
+                self._busy.add(profile.id)
+                self._busy_what[profile.id] = "install"
+                self.refresh(rebuild=False)
+                worker.run(
+                    lambda: profile_snapshots.fetch_engine(engine, version, progress),
+                    installed,
+                    failed,
+                )
 
         dialog.connect("response", on_response)
         dialog.present(self)
@@ -1131,15 +1170,16 @@ class Window(Adw.ApplicationWindow):
     def _general_page(self) -> Adw.PreferencesPage:
         s = settings.load()
         page = Adw.PreferencesPage(title="General", icon_name="preferences-system-symbolic")
-        group = Adw.PreferencesGroup(title="Browser and container")
+        group = Adw.PreferencesGroup(title="Browser")
         quits = Adw.ComboRow(
             title="When the browser quits",
-            model=Gtk.StringList.new(["Stop its container", "Keep it running"]),
+            model=Gtk.StringList.new(["Disconnect", "Stay connected"]),
         )
         explain(
             quits,
-            "A stopped container lets go of its exit; Kiwi Proxy takes the exit down when "
-            "nothing else uses it. A container kept running starts its browser again at once.",
+            "Disconnect lets go of the exit; Kiwi Proxy takes the exit down when nothing "
+            "else uses it. Stay connected keeps the profile's container running, so its "
+            "browser starts again at once; Disconnect is then in the profile's menu.",
             app=APP,
             anchor="browser-and-container",
         )
@@ -1231,11 +1271,11 @@ class Window(Adw.ApplicationWindow):
         group.add(row)
         return group
 
-    def _open_preferences(self) -> None:
+    def _open_preferences(self, *, engines: bool = False) -> None:
         from .maintenance import MaintenancePage
 
         general = self._general_page()
-        engines = EnginesPage(self._open_engines)
+        engines_page = EnginesPage(on_changed=self.refresh)
         jobs = [
             ("Set up environment", "images, engines, blocklists", "Set up", "win.setup"),
             ("Check environment", "what is missing", "Check", "win.doctor"),
@@ -1246,8 +1286,10 @@ class Window(Adw.ApplicationWindow):
         if snapshot_ui is None:
             dialog = Adw.PreferencesDialog(title="Preferences")
             dialog.add(general)
-            dialog.add(engines)
+            dialog.add(engines_page)
             dialog.add(upkeep)
+            if engines:
+                dialog.set_visible_page(engines_page)
             dialog.present(self)
             return
         page = snapshot_ui.SnapshotsPage(
@@ -1256,7 +1298,9 @@ class Window(Adw.ApplicationWindow):
             take_all=self._take_all,
             take_all_text="every stopped profile; a running one is taken when it stops",
         )
-        snapshot_ui.preferences_dialog(general, engines, page, upkeep).present(self)
+        snapshot_ui.preferences_dialog(
+            general, engines_page, page, upkeep, visible=engines_page if engines else None
+        ).present(self)
 
     def _take_all(self) -> str:
         taken = skipped = size = 0

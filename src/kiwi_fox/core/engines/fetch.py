@@ -31,7 +31,7 @@ from . import arch, place
 
 REPO = "daijro/camoucat"  # formerly daijro/camoufox, which redirects here
 API_LATEST = f"https://api.github.com/repos/{REPO}/releases/latest"
-API_ALL = f"https://api.github.com/repos/{REPO}/releases?per_page=30"
+API_ALL = f"https://api.github.com/repos/{REPO}/releases?per_page=100"
 ASSET_RE = re.compile(
     r"^(?P<product>camoufox|camoucat)-(?P<ver>[0-9.]+)-beta\.(?P<beta>\d+)-lin\."
     + re.escape(arch.name("camoufox"))
@@ -79,10 +79,13 @@ def _get_json(url: str, timeout: int = 60):
 def discover_asset(version: str | None = None, *, allow_prerelease: bool = False) -> Asset:
     """The newest Linux build for this machine, or the newest of `version`.
 
-    Note GitHub's `/releases/latest` returns the newest *non-prerelease*, which
-    for Camoufox is behind the newest beta. Pin deliberately.
+    A version has many builds, most of them prereleases: its newest stable one is
+    taken, and a prerelease only when it has no other or `allow_prerelease` asks.
+    GitHub's `/releases/latest` is the newest stable one of all.
     """
     releases = _get_json(API_ALL) if (version or allow_prerelease) else [_get_json(API_LATEST)]
+    if version and not allow_prerelease:
+        releases = sorted(releases, key=lambda rel: bool(rel.get("prerelease")))
     for rel in releases:
         if rel.get("draft"):
             continue

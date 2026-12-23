@@ -15,7 +15,7 @@ does. Its window lists your profiles, grouped by tag. In the header bar:
 - The gear opens **Preferences** (also Ctrl+,).
 - The menu holds **Stop everything** and **About Kiwi Fox**.
 
-Each profile's menu has **Details**, **Edit…**, **Version…**,
+Each profile has **Start browser** and **Edit**. Its menu has **Details**,
 **Open in Kiwi Proxy** (when it has an exit), **Duplicate**, **Snapshots…**
 and **Delete**. The window opens at 1040×840 and keeps the size you leave it
 at.
@@ -72,11 +72,9 @@ kiwi-fox list              # every profile, with its exit and state
 
 ## Browser and container
 
-A profile has two parts that start and stop separately: its **container**,
-which joins the exit's gateway, and the **browser** that runs in it. In the
-app, each profile has a button for each: **Start browser** or
-**Quit browser**, and **Start container** or **Stop container**. Its row says,
-for example, "browser open · container running".
+In the app, each profile has **Start browser** or **Quit browser**, and **Edit**.
+Behind the browser is the profile's **container**, which joins the exit's gateway.
+It starts and stops with the browser, so there is nothing to do about it.
 
 **Quit browser** keeps your tabs as they were up to 5 seconds before. Browsers built on
 Firefox 163 or newer save once more as they close, and lose nothing. Closing the window
@@ -88,9 +86,12 @@ you quit the browser: with **Quit browser**, with `kiwi-fox quit`, or by
 closing its window. If you want the browser to start again at once, keep the
 container running instead:
 
-- in the app: Preferences, **General**, "When the browser quits": **Keep it
-  running**
-- on the command line: `kiwi-fox prefs --keep-container on`
+- in the app: Preferences, **General**, "When the browser quits": **Stay
+  connected**. A profile whose browser is closed then says "still connected", and
+  **Disconnect** in its menu lets go of the exit.
+- on the command line: `kiwi-fox prefs --keep-container on`, and
+  `kiwi-fox stop PROFILE` to let go of the exit. `kiwi-fox up PROFILE` starts the
+  container without the browser.
 
 The same happens however the profile was started: from the app, the command
 line or the app grid. Each container gets a **watcher**, a systemd user unit
@@ -117,7 +118,7 @@ The browser's own interface (tabs, menus, the address bar) uses your desktop's
 interface font size and text scaling, read at each start. A stock Firefox
 profile also uses the font itself. Camoucat and Tor Browser use the size only,
 because their fonts are a fixed set that a page can list, and your desktop's
-font must not appear in it. Pages cannot read the interface font: with
+font must not appear in it. Camoucat's interface is in Segoe UI, as on Windows. Pages cannot read the interface font: with
 Camoucat they read the Windows identity's, with Tor Browser its own fixed
 answer (measured). On a machine without a GNOME desktop, set `KF_UI_FONT`, for
 example `KF_UI_FONT="Noto Sans 11"`.
@@ -127,7 +128,7 @@ example `KF_UI_FONT="Noto Sans 11"`.
 | Page | What you set there |
 |---|---|
 | **General** | What happens when the browser quits, repair on start, the engine and exit a new profile starts with (or "Ask every time"), and the window size with a Reset. |
-| **Engines** | What happens when a new engine release is out, and the default version of each engine. See [Browser engines](engines.md#versions). |
+| **Engines** | What happens when a new engine release is out, every version of each engine with **Install** and **Remove**, and the version that new or unpinned profiles use. See [Browser engines](engines.md#versions). |
 | **Snapshots** | The snapshot folder, shared with kiwi-proxy. See [Snapshots](snapshots.md). |
 | **Maintenance** | **Set up environment** (`kiwi-fox setup`), **Check environment**, and **Check and repair**. |
 

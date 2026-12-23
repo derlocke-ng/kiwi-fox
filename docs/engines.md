@@ -237,7 +237,17 @@ kiwi-fox engine remove 152.0.4              # remove a version no profile uses
 - Pinning a Tor Browser profile to an older version than the newest installed
   warns you that it stands out and misses security fixes.
 
-In the app, **Version…** in a profile's menu does the same as `engine use`.
+In the app, **Edit**, Browser, **Change Version…** does the same as `engine use`. It
+also offers the newest release, and downloads it when you choose it. Preferences,
+**Engines** lists every version, with **Install** and **Remove**.
+
+When you start a profile whose version is not installed, the app offers to install it.
+For a Camoucat profile it also offers a newer installed version, if the profile's
+fingerprint fits it.
+
+Most Camoucat versions have several builds, and many of those are betas. kiwi-fox
+installs the newest stable build of a version, and a beta only when there is no other or
+when you pass `--prerelease`.
 
 ## New releases
 

@@ -1,5 +1,5 @@
-"""Engine versions in the window: the engines dialog (mock-up 09), the Engines
-preferences page (mock-up 04), and one profile's version (pin, follow, move)."""
+"""Engine versions in the window: the Engines page of Preferences, and one
+profile's version (pin, follow, move)."""
 
 from __future__ import annotations
 
@@ -38,7 +38,7 @@ def _alert(parent, heading: str, body: str) -> None:
     dialog.present(parent)
 
 
-# ------------------------------------------------------------------- dialog
+# ------------------------------------------------------------------- page
 def _not_reached(engine: str) -> str:
     """Said over a list that could not be refreshed, so an old one is not read as new."""
     last = ev.looked(engine)
@@ -50,42 +50,56 @@ def _not_reached(engine: str) -> str:
     return f"Its publisher could not be reached. This list is from {when}."
 
 
-class EnginesDialog(Adw.Dialog):
-    """Every version of each engine: installed or not, who uses it, Install and
-    Remove; older releases behind an expander; Camoufox's search repair per
-    version."""
+class EnginesPage(Adw.PreferencesPage):
+    """Preferences → Engines, the one place for browser versions: per engine every
+    version, installed or not, who uses it, Install and Remove; older releases behind
+    an expander; what new or unpinned profiles use; and what a new release does."""
 
-    def __init__(self, on_setup=None, on_changed=None) -> None:
-        super().__init__(title="Browser engines", content_width=640, content_height=720)
-        self._on_setup = on_setup
+    def __init__(self, on_changed=None) -> None:
+        super().__init__(title="Engines", icon_name="applications-internet-symbolic")
         self._on_changed = on_changed
-        self._busy: set[tuple[str, str]] = set()
-        header = Adw.HeaderBar(show_end_title_buttons=False, show_start_title_buttons=False)
-        close = Gtk.Button(label="Close")
-        close.connect("clicked", lambda *_: self.close())
-        header.pack_start(close)
-        self.look = Gtk.Button(label="Look for new versions")
+        top = Adw.PreferencesGroup()
+        self.mode_row = Adw.ComboRow(
+            title="When a new version is out",
+            model=Gtk.StringList.new(
+                ["Tell me, and I install it", "Install it by itself", "Do nothing"]
+            ),
+        )
+        explain(
+            self.mode_row,
+            "Kiwi Fox looks once a day. A new version never replaces an old one: a Camoucat "
+            "profile stays on its version until you change it, and a pinned Firefox or Tor "
+            "Browser profile stays on its pin. A version a profile uses cannot be removed. "
+            "Every download is checked: against its publisher's signing key, or for Camoucat "
+            "and Zen, which sign nothing, against the checksum GitHub gives.",
+            app=APP,
+        )
+        modes = ["tell", "auto", "off"]
+        self.mode_row.set_selected(modes.index(settings.load().engine_updates))
+        self.mode_row.connect("notify::selected", self._on_mode, modes)
+        top.add(self.mode_row)
+        look_row = Adw.ActionRow(title="Look for new versions")
+        self.look = Gtk.Button(label="Look now", valign=Gtk.Align.CENTER)
         self.look.connect("clicked", lambda *_: self._load(refresh=True))
-        header.pack_end(self.look)
-        self.page = Adw.PreferencesPage()
+        look_row.add_suffix(self.look)
+        top.add(look_row)
+        self.add(top)
         self.groups: dict[str, Adw.PreferencesGroup] = {}
         for engine in ev.ENGINES:
             group = Adw.PreferencesGroup(title=TITLES[engine])
-            self.page.add(group)
+            self.add(group)
             self.groups[engine] = group
-        explain(
-            self.groups["camoufox"],
-            "Each profile runs one of these, mounted read-only. Firefox and Tor Browser "
-            "are checked against their publishers' signing keys before they are installed. "
-            "A version a profile uses cannot be removed; installing one never removes another.",
-            app=APP,
-        )
-        view = Adw.ToolbarView()
-        view.add_top_bar(header)
-        view.set_content(self.page)
-        self.set_child(view)
-        self._rows: list[Gtk.Widget] = []
+        self._rows: list[tuple[Adw.PreferencesGroup, Gtk.Widget]] = []
         self._load()
+
+    def _on_mode(self, row, _param, modes) -> None:
+        s = settings.load()
+        s.engine_updates = modes[row.get_selected()]
+        settings.save(s)
+
+    def _on_default(self, row, _param, engine: str, keys: list[str]) -> None:
+        with contextlib.suppress(ev.VersionError):
+            ev.set_default(engine, keys[row.get_selected()])
 
     # ------------------------------------------------------------- loading
     def _load(self, *, refresh: bool = False) -> None:
@@ -96,7 +110,14 @@ class EnginesDialog(Adw.Dialog):
             for engine in ev.ENGINES:
                 rels = ev.releases(engine, refresh=refresh)
                 have = installed_versions(engine)
-                users = {v: ev.users(engine, v) for v in have}
+                wanted = ev.wanted(engine)
+                listed = {r.version for r in rels}
+                rels = sorted(
+                    rels + [ev.Release(v) for v in wanted if v not in listed],
+                    key=lambda r: ev.key(r.version),
+                    reverse=True,
+                )
+                users = {v: ev.users(engine, v) for v in have} | wanted
                 out[engine] = (rels, have, users, ev.newest(engine))
             return out
 
@@ -111,22 +132,28 @@ class EnginesDialog(Adw.Dialog):
         worker.run(work, done, failed)
 
     def _show(self, data) -> None:
-        for row in self._rows:
-            if row.get_parent() is not None:
-                self._remove_row(row)
+        for group, row in self._rows:
+            group.remove(row)
         self._rows = []
         for engine, (rels, have, users, newest) in data.items():
             group = self.groups[engine]
             group.set_description(_not_reached(engine))
+
+            def add(row, group=group):
+                group.add(row)
+                self._rows.append((group, row))
+
             default = ev.default_for(engine)
-            current = [r for r in rels if r.version in have or r.version == newest]
+            current = [
+                r for r in rels if r.version in have or r.version == newest or users.get(r.version)
+            ]
             if not current and rels:
                 current = [rels[0]]
             older = [r for r in rels if r not in current][:OLDER_SHOWN]
             for rel in current:
-                row = self._row(engine, rel, have, users, newest, default)
-                group.add(row)
-                self._rows.append(row)
+                add(self._row(engine, rel, have, users, newest, default))
+            if len(have) > 1:
+                add(self._default_row(engine, have, default))
             if older:
                 expander = Adw.ExpanderRow(title="Older releases", use_markup=False)
                 shown = [r.version for r in older]
@@ -135,21 +162,37 @@ class EnginesDialog(Adw.Dialog):
                 )
                 for rel in older:
                     expander.add_row(self._row(engine, rel, have, users, newest, default))
-                group.add(expander)
-                self._rows.append(expander)
+                add(expander)
             if not rels:
-                row = Adw.ActionRow(
-                    title="No release list", subtitle="the publisher is out of reach"
+                add(
+                    Adw.ActionRow(title="No release list", subtitle="the publisher is out of reach")
                 )
-                group.add(row)
-                self._rows.append(row)
 
-    def _remove_row(self, row) -> None:
-        parent = row.get_parent()
-        while parent is not None and not isinstance(parent, Adw.PreferencesGroup):
-            parent = parent.get_parent()
-        if parent is not None:
-            parent.remove(row)
+    def _default_row(self, engine: str, have: list[str], current: str) -> Adw.ComboRow:
+        """Which of several installed versions a profile gets."""
+        first = "Automatic" if engine == "camoufox" else "The newest installed"
+        keys = ["", *reversed(have)]
+        combo = Adw.ComboRow(
+            title="New profiles use" if engine == "camoufox" else "Profiles without a pin use",
+            model=Gtk.StringList.new([first, *keys[1:]]),
+        )
+        combo.set_selected(keys.index(current) if current in keys else 0)
+        combo.connect("notify::selected", self._on_default, engine, keys)
+        if engine == "camoufox":
+            explain(
+                combo,
+                "A Camoucat profile stays on the version its fingerprint was made for "
+                "until you change it (Edit, Browser).",
+                app=APP,
+            )
+        elif engine == "torbrowser":
+            explain(
+                combo,
+                "Old Tor Browser versions stand out among Tor users and miss security "
+                "fixes: let profiles follow the newest unless you must stay.",
+                app=APP,
+            )
+        return combo
 
     def _row(self, engine, rel, have, users, newest, default) -> Adw.ActionRow:
         v = rel.version
@@ -159,14 +202,14 @@ class EnginesDialog(Adw.Dialog):
             bits.insert(0, "newest release")
         if rel.beta:
             bits.append("beta")
-        if installed and engine != "camoufox":
+        if installed and engine not in ("camoufox", "zen"):  # those two sign nothing
             bits.append("signature verified")
         if engine == "camoufox" and installed and (default or camoufox_fetch.preferred()) == v:
             bits.append("new profiles use it")
         elif engine != "camoufox" and default == v:
             bits.append("profiles without a pin use it")
         if users.get(v):
-            bits.append(_names(users[v]))
+            bits.append(("" if installed else "needed by ") + _names(users[v]))
         row = Adw.ActionRow(title=v, use_markup=False)
         row.set_subtitle(" · ".join(bits))
         row.set_subtitle_lines(0)
@@ -251,144 +294,11 @@ class EnginesDialog(Adw.Dialog):
         )
 
 
-# ------------------------------------------------------------------- page
-class EnginesPage(Adw.PreferencesPage):
-    """Preferences → Engines (mock-up 04): per engine what is installed, what new
-    or unpinned profiles use, the newest release; and what a new release does."""
-
-    def __init__(self, open_dialog) -> None:
-        super().__init__(title="Engines", icon_name="applications-internet-symbolic")
-        self._open_dialog = open_dialog
-        group = Adw.PreferencesGroup(title="New releases")
-        self.mode_row = Adw.ComboRow(
-            title="When a new version is out",
-            model=Gtk.StringList.new(
-                ["Tell me, and I install it", "Install it by itself", "Do nothing"]
-            ),
-        )
-        explain(
-            self.mode_row,
-            "Kiwi Fox looks once a day. A new version never replaces an old one: a Camoucat "
-            "profile stays on its version until you move it, and a pinned Firefox or Tor "
-            "Browser profile stays on its pin.",
-            app=APP,
-        )
-        modes = ["tell", "auto", "off"]
-        self.mode_row.set_selected(modes.index(settings.load().engine_updates))
-        self.mode_row.connect("notify::selected", self._on_mode, modes)
-        group.add(self.mode_row)
-        self.add(group)
-        self.groups: dict[str, Adw.PreferencesGroup] = {}
-        for engine in ev.ENGINES:
-            g = Adw.PreferencesGroup(title=TITLES[engine])
-            self.add(g)
-            self.groups[engine] = g
-        self._built: list[tuple[Adw.PreferencesGroup, Gtk.Widget]] = []
-        worker.run(self._collect, self._show, lambda _e: None)
-
-    def _on_mode(self, row, _param, modes) -> None:
-        s = settings.load()
-        s.engine_updates = modes[row.get_selected()]
-        settings.save(s)
-
-    @staticmethod
-    def _collect():
-        out = {}
-        for engine in ev.ENGINES:
-            have = installed_versions(engine)
-            out[engine] = (have, {v: ev.users(engine, v) for v in have}, ev.newest(engine))
-        return out
-
-    def _show(self, data) -> None:
-        for group, row in self._built:
-            group.remove(row)
-        self._built = []
-        for engine, (have, users, newest) in data.items():
-            group = self.groups[engine]
-            group.set_description(_not_reached(engine))
-
-            def add(row, group=group):
-                group.add(row)
-                self._built.append((group, row))
-
-            installed = Adw.ActionRow(title="Installed", use_markup=False)
-            parts = []
-            for v in have:
-                n = len(users[v])
-                pinned = sum(1 for p in users[v] if p.engine != "camoufox" and p.engine_version)
-                tail = f"{n} profile{'s' if n != 1 else ''}" + (
-                    f", {pinned} pinned" if pinned else ""
-                )
-                parts.append(f"{v} ({tail})")
-            installed.set_subtitle(" · ".join(parts) or "none")
-            installed.set_subtitle_lines(0)
-            manage = Gtk.Button(label="Manage…", valign=Gtk.Align.CENTER)
-            manage.connect("clicked", lambda *_: self._open_dialog())
-            installed.add_suffix(manage)
-            add(installed)
-
-            if have:
-                choices = (
-                    [("", "Preferred")] if engine == "camoufox" else [("", "Newest installed")]
-                ) + [(v, v) for v in reversed(have)]
-                title = "New profiles use" if engine == "camoufox" else "Profiles without a pin use"
-                combo = Adw.ComboRow(
-                    title=title, model=Gtk.StringList.new([lbl for _k, lbl in choices])
-                )
-                keys = [k for k, _l in choices]
-                current = ev.default_for(engine)
-                combo.set_selected(keys.index(current) if current in keys else 0)
-                combo.connect("notify::selected", self._on_default, engine, keys)
-                if engine == "camoufox":
-                    explain(
-                        combo,
-                        "A Camoucat profile stays on the version its fingerprint was made for "
-                        "until you move it (a profile's menu, Version…).",
-                        app=APP,
-                    )
-                elif engine == "torbrowser":
-                    explain(
-                        combo,
-                        "Old Tor Browser versions stand out among Tor users and miss security "
-                        "fixes: let profiles follow the newest unless you must stay.",
-                        app=APP,
-                    )
-                add(combo)
-
-            if newest:
-                latest = Adw.ActionRow(title="Newest release", use_markup=False)
-                latest.set_subtitle(
-                    newest + (" · installed" if newest in have else " · not installed")
-                )
-                if newest not in have:
-                    install = Gtk.Button(label="Install", valign=Gtk.Align.CENTER)
-                    install.connect("clicked", self._on_install, engine, newest, latest)
-                    latest.add_suffix(install)
-                add(latest)
-
-    def _on_default(self, row, _param, engine: str, keys: list[str]) -> None:
-        with contextlib.suppress(ev.VersionError):
-            ev.set_default(engine, keys[row.get_selected()])
-
-    def _on_install(self, button, engine: str, version: str, row) -> None:
-        button.set_sensitive(False)
-        row.set_subtitle(f"{version} · downloading…")
-
-        def progress(done: int, total: int) -> None:
-            if total:
-                GLib.idle_add(row.set_subtitle, f"{version} · {done >> 20} of {total >> 20} MiB…")
-
-        worker.run(
-            lambda: ev.install(engine, version, progress=progress),
-            lambda _v: worker.run(self._collect, self._show, lambda _e: None),
-            lambda exc: (button.set_sensitive(True), row.set_subtitle(f"could not install: {exc}")),
-        )
-
-
 # --------------------------------------------------------------- a profile
 class VersionDialog(Adw.Dialog):
     """One profile's engine version: follow or pin (Firefox, Tor Browser), or move
-    (Camoufox, checked against its fingerprint)."""
+    (Camoufox, checked against its fingerprint). The newest release is offered too,
+    and is downloaded when it is chosen."""
 
     def __init__(self, profile, on_done) -> None:
         super().__init__(title=f"{profile.name}: version", content_width=480, content_height=460)
@@ -400,7 +310,7 @@ class VersionDialog(Adw.Dialog):
         cancel = Gtk.Button(label="Cancel")
         cancel.connect("clicked", lambda *_: self.close())
         header.pack_start(cancel)
-        self.use = Gtk.Button(label="Move" if engine == "camoufox" else "Use")
+        self.use = Gtk.Button(label="Use")
         self.use.add_css_class("suggested-action")
         self.use.connect("clicked", self._on_use)
         header.pack_end(self.use)
@@ -412,30 +322,21 @@ class VersionDialog(Adw.Dialog):
         if engine == "camoufox":
             explain(
                 group,
-                "Moving checks that the profile's fingerprint fits the other version; "
-                "nothing is changed when it does not. Going back is one more move.",
+                "Kiwi Fox first checks that the profile's fingerprint fits the other "
+                "version, and changes nothing when it does not. You can go back the same way.",
                 app=APP,
             )
         self._choices: list[str | None] = ([] if engine == "camoufox" else [None]) + have
-        first = None
+        self._group = group
+        self._choice_rows: list[Adw.ActionRow] = []
+        self._first: Gtk.CheckButton | None = None
         current = profile.engine_version if engine != "camoufox" else ev.version_of(profile)
+        self._have = have
+        if current and current not in have:
+            self._choices.append(current)
         for choice in self._choices:
-            title = "Follow the newest installed" if choice is None else choice
-            row = Adw.ActionRow(title=title, use_markup=False)
-            if choice is not None and (n := len(ev.users(engine, choice))):
-                row.set_subtitle(f"{n} profile{'s' if n != 1 else ''}")
-            check = Gtk.CheckButton(valign=Gtk.Align.CENTER, active=choice == current)
-            if first is None:
-                first = check
-            else:
-                check.set_group(first)
-            check.choice = choice  # type: ignore[attr-defined]
-            row.add_prefix(check)
-            row.set_activatable_widget(check)
-            group.add(row)
-            if first is check and current not in self._choices:
-                check.set_active(True)
-        self._first = first
+            self._add_choice(choice, active=choice == current)
+        worker.run(lambda: ev.newest(engine), self._offer_newest, lambda _e: None)
         self.note = Adw.Banner(revealed=False)
         page.add(group)
         view = Adw.ToolbarView()
@@ -443,6 +344,38 @@ class VersionDialog(Adw.Dialog):
         view.add_top_bar(self.note)
         view.set_content(page)
         self.set_child(view)
+
+    def _add_choice(self, choice: str | None, *, active: bool = False, newest: bool = False):
+        title = "Follow the newest installed" if choice is None else choice
+        row = Adw.ActionRow(title=title, use_markup=False)
+        bits = ["newest release"] if newest else []
+        if choice is not None and choice not in self._have:
+            bits.append("not installed, downloaded when you use it")
+        if choice is not None and (n := len(ev.users(self._profile.engine, choice))):
+            bits.append(f"{n} profile{'s' if n != 1 else ''}")
+        row.set_subtitle(" · ".join(bits))
+        check = Gtk.CheckButton(valign=Gtk.Align.CENTER)
+        if self._first is None:
+            self._first = check
+        else:
+            check.set_group(self._first)
+        check.set_active(active)
+        check.choice = choice  # type: ignore[attr-defined]
+        row.add_prefix(check)
+        row.set_activatable_widget(check)
+        self._group.add(row)
+        self._choice_rows.append(row)
+
+    def _offer_newest(self, newest: str | None) -> None:
+        if newest and newest not in self._choices:
+            self._choices.append(newest)
+            self._add_choice(newest, newest=True)
+            # on top, below "Follow the newest installed"
+            follow = 0 if self._profile.engine == "camoufox" else 1
+            moved = self._choice_rows[follow:-1]
+            for row in moved:
+                self._group.remove(row)
+                self._group.add(row)
 
     def _iter_checks(self):
         stack = [self.get_child()]
@@ -455,10 +388,26 @@ class VersionDialog(Adw.Dialog):
             stack += [w.get_next_sibling(), w.get_first_child()]
 
     def _on_use(self, *_args) -> None:
-        choice = next((c.choice for c in self._iter_checks() if c.get_active()), None)  # type: ignore[attr-defined]
+        active = next((c for c in self._iter_checks() if c.get_active()), None)
+        if active is None:
+            return
+        choice = active.choice  # type: ignore[attr-defined]
         profile = self._profile
+        self.use.set_sensitive(False)
+
+        def say(text: str) -> None:
+            self.note.set_title(text)
+            self.note.set_revealed(True)
+
+        def progress(done: int, total: int) -> None:
+            if total:
+                GLib.idle_add(say, f"Downloading {done >> 20} of {total >> 20} MiB…")
 
         def work():
+            if choice is not None and choice not in installed_versions(profile.engine):
+                if profile.engine == "camoufox" and (refused := ev.fits(profile, choice)):
+                    return refused, []  # said before the download, not after it
+                ev.install(profile.engine, choice, progress=progress)
             if profile.engine == "camoufox":
                 refused, warnings = ev.move(profile, choice)
                 return refused, warnings
@@ -468,12 +417,14 @@ class VersionDialog(Adw.Dialog):
         def done(result) -> None:
             refused, warnings = result
             if refused:
-                self.note.set_title("Not moved: " + refused[0])
-                self.note.set_revealed(True)
+                self.use.set_sensitive(True)
+                say("Not changed: " + refused[0])
                 return
             self.close()
             self._on_done(warnings)
 
-        worker.run(
-            work, done, lambda exc: (self.note.set_title(str(exc)), self.note.set_revealed(True))
-        )
+        def failed(exc: Exception) -> None:
+            self.use.set_sensitive(True)
+            say(str(exc))
+
+        worker.run(work, done, failed)

@@ -173,6 +173,8 @@ def test_a_camera_without_a_microphone_is_flagged(fp):
     issues = validate(fp, engine_version=ENGINE)
     assert "media.crash" in codes(issues)
     assert errors(issues) == [], "repaired at launch, so it must not block an old profile"
+    # nor nag at every start: there is nothing for the user to do
+    assert [i.level for i in issues if i.code == "media.crash"] == ["note"]
 
 
 def test_stored_touch_points_are_flagged_as_unreportable(fp):

@@ -74,8 +74,13 @@ RELEASES = [
 def test_the_newest_build_of_a_version_is_camoucat_and_carries_its_checksum(monkeypatch):
     monkeypatch.setattr(cf, "_get_json", lambda url, timeout=60: RELEASES)
     a = cf.discover_asset("159.0")
-    assert (a.tag, a.product, a.sha256) == ("v159.0-beta.49", "camoucat", "ab" * 32)
-    assert a.manifest_url == "https://example.test/v159.0-beta.49/m.json"
+    assert (a.tag, a.product, a.sha256) == ("v159.0-beta.48", "camoucat", "ab" * 32)
+    assert a.manifest_url == "https://example.test/v159.0-beta.48/m.json"
+    # its newest stable build, unless betas are asked for or there is nothing else
+    assert cf.discover_asset("159.0", allow_prerelease=True).tag == "v159.0-beta.49"
+    monkeypatch.setattr(cf, "_get_json", lambda url, timeout=60: RELEASES[:1])
+    assert cf.discover_asset("159.0").tag == "v159.0-beta.49"
+    monkeypatch.setattr(cf, "_get_json", lambda url, timeout=60: RELEASES)
     old = cf.discover_asset("158.0.1")
     assert (old.product, old.sha256) == ("camoufox", None)
     assert cf.discover("158.0.1")[:2] == ("158.0.1", "v158.0.1-beta.41")
@@ -346,3 +351,16 @@ def test_an_omni_ja_python_cannot_read_skips_the_tweaks_instead_of_failing(tmp_p
         cf.set_default_search(d, "ddg")
     assert cf.current_default_search(d) is None
     assert cf.tweak_state(d)["search"] is True
+
+
+def test_an_engine_fetched_on_the_command_line_is_prepared_too(monkeypatch, tmp_path, capsys):
+    from kiwi_fox.cli import main
+    from kiwi_fox.core import setup
+
+    prepared = []
+    monkeypatch.setattr(cf, "fetch", lambda *a, **k: tmp_path / "camoufox-159.0")
+    monkeypatch.setattr(
+        setup, "prepare_camoufox", lambda v, *a: prepared.append(v) or ["default search: ddg"]
+    )
+    assert main(["engine", "fetch", "159.0"]) == 0
+    assert prepared == ["159.0"] and "default search: ddg" in capsys.readouterr().out

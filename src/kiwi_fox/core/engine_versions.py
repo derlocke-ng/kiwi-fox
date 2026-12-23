@@ -167,7 +167,10 @@ def releases(engine: str, *, refresh: bool = False) -> list[Release]:
             tmp.write_text(json.dumps(data))
             tmp.replace(_cache())
     found = [Release(v, b) for v, b in entry.get("releases", [])]
-    unique = {r.version: r for r in found}
+    unique: dict[str, Release] = {}
+    for r in found:  # a version is a beta only while every build of it is one
+        if r.version not in unique or not r.beta:
+            unique[r.version] = r
     ordered = sorted(unique.values(), key=lambda r: key(r.version), reverse=True)[:SHOWN]
     have = {r.version for r in ordered}
     ordered += [Release(v) for v in installed_versions(engine) if v not in have]
@@ -201,6 +204,16 @@ def pinned(profile: Profile) -> bool:
 
 def users(engine: str, version: str) -> list[Profile]:
     return [p for p in store.list_profiles() if p.engine == engine and version_of(p) == version]
+
+
+def wanted(engine: str) -> dict[str, list[Profile]]:
+    """Versions a profile is tied to and this device lacks, with those profiles."""
+    have = installed_versions(engine)
+    out: dict[str, list[Profile]] = {}
+    for p in store.list_profiles():
+        if p.engine == engine and pinned(p) and (v := version_of(p)) and v not in have:
+            out.setdefault(v, []).append(p)
+    return out
 
 
 def default_for(engine: str) -> str:
@@ -244,7 +257,7 @@ def install(engine: str, version: str | None = None, *, progress=None) -> str:
     if engine == "camoufox":
         from .setup import prepare_camoufox
 
-        path = camoufox_fetch.fetch(version, allow_prerelease=bool(version), progress=progress)
+        path = camoufox_fetch.fetch(version, progress=progress)
         installed = path.name.removeprefix("camoufox-")
         prepare_camoufox(installed)
         return installed
@@ -299,16 +312,13 @@ def pin(profile: Profile, version: str | None) -> tuple[Profile, list[str]]:
     return updated, warnings
 
 
-def move(profile: Profile, version: str) -> tuple[list[str], list[str]]:
-    """Move a Camoufox profile to another installed version: its fingerprint is
-    checked against that version first. -> (errors that refused it, warnings)."""
+def _fitted(profile: Profile, version: str):
+    """-> (its fingerprint for that version, errors that refuse it, warnings)."""
     from .fingerprint import edit, validate
     from .fingerprint.validator import errors
 
     if profile.engine != "camoufox":
         raise VersionError("only a Camoucat profile moves; pin a Firefox or Tor Browser profile")
-    if version not in installed_versions("camoufox"):
-        raise VersionError(f"Camoucat {version} is not installed")
     fp = store.fingerprint_of(profile)
     if fp is None:
         raise VersionError(f"{profile.name} has no fingerprint")
@@ -323,6 +333,20 @@ def move(profile: Profile, version: str) -> tuple[list[str], list[str]]:
         warn += [
             f"custom user agent: {n}" for n in edit.check_user_agent(profile.user_agent, version)
         ]
+    return new, hard, warn
+
+
+def fits(profile: Profile, version: str) -> list[str]:
+    """What keeps a Camoufox profile from moving to a version, installed or not."""
+    return _fitted(profile, version)[1]
+
+
+def move(profile: Profile, version: str) -> tuple[list[str], list[str]]:
+    """Move a Camoufox profile to another installed version: its fingerprint is
+    checked against that version first. -> (errors that refused it, warnings)."""
+    new, hard, warn = _fitted(profile, version)
+    if version not in installed_versions("camoufox"):
+        raise VersionError(f"Camoucat {version} is not installed")
     if hard:
         return hard, warn
     store.save_fingerprint(profile.id, new)

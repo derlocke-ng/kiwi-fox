@@ -240,3 +240,12 @@ def test_a_restored_profile_that_ran_on_a_newer_browser_asks_for_one(engines):
     ini = paths.profile_dir(p.id) / "browser-data" / "compatibility.ini"
     ini.write_text("[Compatibility]\nLastVersion=160.0_20261215/20261215\n")
     assert snapshots.missing_engine(p) == ("firefox", "newest")
+
+
+def test_a_version_with_a_stable_build_is_not_a_beta(monkeypatch):
+    builds = [("159.0", True), ("159.0", False), ("159.0", True), ("158.0.1", False)]
+    monkeypatch.setattr(ev, "_fetch_releases", lambda e: [ev.Release(v, b) for v, b in builds])
+    assert ev.newest("camoufox") == "159.0"
+    builds[1] = ("159.0", True)
+    ev.releases("camoufox", refresh=True)
+    assert ev.newest("camoufox") == "158.0.1"

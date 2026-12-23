@@ -15,7 +15,7 @@ from ..models import Fingerprint
 from . import fonts, webgl
 from . import windows11 as w11
 
-Level = Literal["error", "warn"]
+Level = Literal["error", "warn", "note"]  # note: nothing to do about it
 
 # The leak-prevention prefs that hold for EVERY Gecko engine: the forwarder is
 # the only way out, so a direct failover or the browser's own DoH must be off.
@@ -312,9 +312,10 @@ def _check_hardware(fp: Fingerprint) -> list[Issue]:
     if fp.form_factor == "laptop" and fp.media_devices.get("webcams", 0) < 1:
         out.append(_warn("media.webcam", "a laptop without a webcam is unusual"))
     if fp.media_devices.get("micros", 0) < 1 and fp.media_devices.get("webcams", 0) > 0:
-        # Not a block either: the engine config adds the microphone.
+        # Nothing for the user to do: the engine config adds the microphone.
         out.append(
-            _warn(
+            Issue(
+                "note",
                 "media.crash",
                 "a camera with no microphone crashes the tab on enumerateDevices() "
                 "(engine bug); launched with one microphone",

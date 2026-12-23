@@ -22,6 +22,10 @@ from pathlib import Path
 SETTINGS_MOUNT = "/etc/gtk-3.0/settings.ini"
 # The image's own setting (containers/browser/Containerfile): PNG icons only.
 BASE = "[Settings]\ngtk-icon-theme-name=AdwaitaLegacy\n"
+# Camoufox's window: the desktop's font is not among its Windows fonts, and a name
+# fontconfig does not know gets any font at all (MingLiU on 152, Cascadia Code on 158
+# and 159). Segoe UI is what Windows itself uses, and every profile has it.
+CAMOUFOX_FAMILY = "Segoe UI"
 FIREFOX_FONT_MOUNT = "/usr/share/kf-firefox-fonts/host-ui"
 
 
@@ -101,6 +105,8 @@ def volumes(profile_dir: Path, engine: str) -> list[tuple[str, str, str]]:
     font = host_font()
     if font is None:
         return []
+    if engine == "camoufox":
+        font = (CAMOUFOX_FAMILY, *font[1:])
     ini = profile_dir / "gtk-settings.ini"
     try:
         ini.write_text(gtk_settings(font))

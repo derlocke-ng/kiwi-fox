@@ -25,9 +25,11 @@ def test_only_stock_firefox_gets_the_fonts_files(tmp_path, monkeypatch):
     fonts = tmp_path / "adwaita"
     fonts.mkdir()
     monkeypatch.setattr(uifont, "font_dirs", lambda family: [fonts])
-    for engine in ("camoufox", "torbrowser"):
+    # Camoufox has no Adwaita Sans, and fontconfig would answer with any font at all
+    for engine, family in (("camoufox", "Segoe UI"), ("torbrowser", "Adwaita Sans")):
         vols = uifont.volumes(tmp_path, engine)
         assert [v[1] for v in vols] == [uifont.SETTINGS_MOUNT]  # the size; never the family's files
+        assert f"gtk-font-name={family} 12\n" in (tmp_path / "gtk-settings.ini").read_text()
     vols = uifont.volumes(tmp_path, "firefox")
     assert (str(fonts), "/usr/share/kf-firefox-fonts/host-ui-0", "ro") in vols
     assert "gtk-font-name=Adwaita Sans 12" in (tmp_path / "gtk-settings.ini").read_text()

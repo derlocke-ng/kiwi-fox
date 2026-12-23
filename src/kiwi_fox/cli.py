@@ -913,6 +913,11 @@ def cmd_engine(a: argparse.Namespace) -> int:
         print()
         return _fail(str(exc))
     print()
+    from .core.setup import prepare_camoufox
+
+    # As the app and setup do it: without this it has no default search engine.
+    for step in prepare_camoufox(path.name.removeprefix("camoufox-")):
+        _p(step)
     _p(f"engine ready at {path} ({engine_fetch.version_of(path) or '?'})")
     return 0
 

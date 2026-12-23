@@ -594,31 +594,33 @@ def _engines(monkeypatch, tmp_path):
     )
 
 
-def test_the_engines_dialog_lists_versions_and_older_ones_behind_an_expander(monkeypatch, tmp_path):
-    from kiwi_fox.ui.engines import EnginesDialog
+def test_the_engines_page_lists_versions_and_older_ones_behind_an_expander(monkeypatch, tmp_path):
+    from kiwi_fox.ui.engines import EnginesPage
 
     _engines(monkeypatch, tmp_path)
-    dialog = EnginesDialog()
-    _pump_until(lambda: dialog._rows)
-    titles = [r.get_title() for r in dialog._rows]
+    page = EnginesPage()
+    _pump_until(lambda: page._rows)
+    rows = [r for _g, r in page._rows]
+    titles = [r.get_title() for r in rows]
     assert "157.0.1" in titles and "152.0.4" in titles and "160.0" in titles  # newest + installed
-    expanders = [r for r in dialog._rows if isinstance(r, Adw.ExpanderRow)]
+    expanders = [r for r in rows if isinstance(r, Adw.ExpanderRow)]
     assert expanders and "156.0.1" in expanders[0].get_subtitle()
+    # which version profiles get is asked only where there are several
+    assert titles.count("Profiles without a pin use") == 1 and "New profiles use" not in titles
 
 
 def test_a_list_that_could_not_be_refreshed_says_so(monkeypatch, tmp_path):
     from kiwi_fox.core import engine_versions as ev
-    from kiwi_fox.ui.engines import EnginesDialog, EnginesPage
+    from kiwi_fox.ui.engines import EnginesPage
 
     _engines(monkeypatch, tmp_path)
     looks = {"firefox": ev.Looked(0, "offline"), "librewolf": ev.Looked(1766200000, "offline")}
     monkeypatch.setattr(ev, "looked", lambda e: looks.get(e, ev.Looked(1766200000, "")))
-    dialog, page = EnginesDialog(), EnginesPage(lambda: None)
-    _pump_until(lambda: dialog._rows and page._built)
-    for shown in (dialog, page):
-        assert "only what is installed" in shown.groups["firefox"].get_description()
-        assert "This list is from" in shown.groups["librewolf"].get_description()
-        assert not shown.groups["camoufox"].get_description()
+    page = EnginesPage()
+    _pump_until(lambda: page._rows)
+    assert "only what is installed" in page.groups["firefox"].get_description()
+    assert "This list is from" in page.groups["librewolf"].get_description()
+    assert not page.groups["camoufox"].get_description()
 
 
 def test_a_profile_is_pinned_and_follows_again(monkeypatch, tmp_path):
@@ -645,11 +647,157 @@ def test_the_engines_page_says_who_uses_what(monkeypatch, tmp_path):
 
     _engines(monkeypatch, tmp_path)
     store.create("ff", _exit("ff-exit").id, None, engine="firefox", engine_version="158.0")
-    page = EnginesPage(lambda: None)
-    _pump_until(lambda: page._built)
-    subtitles = [row.get_subtitle() for _g, row in page._built if isinstance(row, Adw.ActionRow)]
-    assert any("158.0 (1 profile, 1 pinned)" in (s or "") for s in subtitles)
-    assert any((s or "").startswith("160.0 · not installed") for s in subtitles)
+    store.create("gone", _exit("gone-exit").id, None, engine="firefox", engine_version="155.0")
+    page = EnginesPage()
+    _pump_until(lambda: page._rows)
+    said = {r.get_title(): r.get_subtitle() for _g, r in page._rows if isinstance(r, Adw.ActionRow)}
+    assert "ff (pinned)" in said["158.0"] and "installed" in said["158.0"]
+    assert said["160.0"] == "newest release · not installed"
+    # a version a profile is tied to and this device lacks is in plain sight
+    assert said["155.0"] == "not installed · needed by gone (pinned)"
+
+
+def test_the_newest_version_is_offered_downloaded_and_used(monkeypatch, tmp_path):
+    from kiwi_fox.core import engine_versions as ev
+    from kiwi_fox.core import paths, store
+    from kiwi_fox.core.fingerprint import generate
+    from kiwi_fox.ui.engines import VersionDialog
+
+    _engines(monkeypatch, tmp_path)
+    fp = generate(engine_version="152.0.4", country="SE", seed="a" * 32)
+    p = store.create("se", _exit("se-exit").id, fp)
+    fetched, got = [], []
+
+    def install(engine, version, *, progress=None):
+        fetched.append((engine, version))
+        d = paths.engines_dir() / f"camoufox-{version}"
+        d.mkdir(parents=True)
+        (d / "camoufox").write_text("x")
+        return version
+
+    monkeypatch.setattr(ev, "install", install)
+    dialog = VersionDialog(p, got.append)
+    _pump_until(lambda: "157.0.1" in dialog._choices)
+    next(c for c in dialog._iter_checks() if c.choice == "157.0.1").set_active(True)
+    monkeypatch.setattr(ev, "fits", lambda profile, version: ["does not fit"])
+    dialog._on_use()
+    _pump_until(lambda: dialog.note.get_revealed())
+    assert fetched == [] and "does not fit" in dialog.note.get_title()  # said before a download
+    monkeypatch.setattr(ev, "fits", lambda profile, version: [])
+    dialog._on_use()
+    _pump_until(lambda: got)
+    assert fetched == [("camoufox", "157.0.1")]
+    assert store.fingerprint_of(store.load(p.id)).engine_version == "157.0.1"
+
+
+def test_a_version_changed_in_the_editor_survives_its_save(monkeypatch, tmp_path):
+    from kiwi_fox.core import engine_versions as ev
+    from kiwi_fox.core import paths, store
+    from kiwi_fox.core.fingerprint import generate
+    from kiwi_fox.ui.dialogs import ProfileEditor
+
+    _engines(monkeypatch, tmp_path)
+    d = paths.engines_dir() / "camoufox-157.0.1"
+    d.mkdir(parents=True)
+    (d / "camoufox").write_text("x")
+    fp = generate(engine_version="152.0.4", country="SE", seed="a" * 32)
+    p = store.create("se", _exit("se-exit").id, fp)
+    told = []
+    editor = ProfileEditor(p, None, told.append)
+    assert ev.move(p, "157.0.1")[0] == []
+    editor._version_changed([])
+    assert told and "157.0.1" in editor.version_row.get_subtitle()
+    editor.name_row.set_text("se-renamed")
+    editor._on_save()
+    saved = store.load(p.id)
+    now = store.fingerprint_of(saved)
+    assert saved.name == "se-renamed" and saved.user_agent is None
+    assert now.engine_version == "157.0.1" and "rv:157" in now.ua
+
+
+def _buttons(widget):
+    from gi.repository import Gtk
+
+    out, stack = [], [widget.get_first_child()]
+    while stack:
+        w = stack.pop()
+        if w is None:
+            continue
+        if isinstance(w, Gtk.Button) and w.get_label():
+            out.append(w.get_label())
+        stack += [w.get_next_sibling(), w.get_first_child()]
+    return out
+
+
+def _menu(model):
+    return [
+        model.get_item_attribute_value(i, "label", None).get_string()
+        for i in range(model.get_n_items())
+    ]
+
+
+def test_a_profile_row_has_start_and_edit_and_no_container(monkeypatch, tmp_path):
+    from kiwi_fox.core import store
+    from kiwi_fox.ui.window import Window
+
+    _engines(monkeypatch, tmp_path)
+    p = store.create("ff", _exit("ff-exit").id, None, engine="firefox")
+    win = Window()
+    win._row_states[p.id] = (False, False)
+    row = win._rows[p.id]
+    win._update_row(row, p)
+    assert sorted(_buttons(row)) == ["Edit", "Start browser"]
+    assert "container" not in row.get_subtitle()
+    assert "Disconnect" not in _menu(row.more.get_menu_model())
+    win._row_states[p.id] = (True, False)  # kept after its browser: Preferences
+    win._update_row(row, p)
+    assert "still connected" in row.get_subtitle()
+    assert _menu(row.more.get_menu_model())[0] == "Disconnect"
+    win.destroy()
+
+
+def test_a_missing_version_is_offered_with_an_installed_one_that_fits(monkeypatch, tmp_path):
+    from kiwi_fox.core import launch, paths, store
+    from kiwi_fox.core import snapshots as profile_snapshots
+    from kiwi_fox.core.fingerprint import generate
+    from kiwi_fox.ui.window import Window
+
+    _engines(monkeypatch, tmp_path)
+    for v in ("157.0.1", "148.0.1"):
+        (paths.engines_dir() / f"camoufox-{v}").mkdir(parents=True)
+        (paths.engines_dir() / f"camoufox-{v}" / "camoufox").write_text("x")
+    old = generate(engine_version="150.0.2", country="SE", seed="a" * 32)
+    p = store.create("se", _exit("se-exit").id, old)
+    monkeypatch.setattr(launch, "running", lambda _p: False)
+    win = Window()
+    shown, did = [], []
+    monkeypatch.setattr(Adw.AlertDialog, "present", lambda self, _parent: shown.append(self))
+    monkeypatch.setattr(win, "_do", lambda profile, what: did.append((profile.name, what)))
+    win._open(p)
+    assert did == [] and "150.0.2" in shown[0].get_heading()
+    assert shown[0].get_response_label("other") == "Use 157.0.1"
+    shown[0].emit("response", "other")
+    _pump_until(lambda: did)
+    assert did == [("se", "open")]
+    assert store.fingerprint_of(store.load(p.id)).engine_version == "157.0.1"
+
+    q = store.create("dk", _exit("dk-exit").id, old.model_copy(update={"seed": "b" * 32}))
+    fetched = []
+
+    def fetch(engine, version, progress=None):
+        progress(1, 2)
+        fetched.append((engine, version))
+        (paths.engines_dir() / f"camoufox-{version}").mkdir(parents=True)
+        (paths.engines_dir() / f"camoufox-{version}" / "camoufox").write_text("x")
+
+    monkeypatch.setattr(profile_snapshots, "fetch_engine", fetch)
+    win._open(q)
+    shown[1].emit("response", "install")
+    assert q.id in win._busy
+    _pump_until(lambda: len(did) == 2)
+    assert fetched == [("camoufox", "150.0.2")] and did[1] == ("dk", "open")
+    assert q.id not in win._busy
+    win.destroy()
 
 
 def test_the_window_opens_large_and_remembers_its_size():
@@ -888,7 +1036,7 @@ def test_the_general_page_has_its_three_groups(monkeypatch):
         if isinstance(w, Adw.PreferencesGroup):
             titles.append(w.get_title())
         stack += [w.get_first_child(), w.get_next_sibling()]
-    assert set(titles) == {"Browser and container", "New profiles", "Window"}
+    assert set(titles) == {"Browser", "New profiles", "Window"}
     win.destroy()
 
 
@@ -908,13 +1056,10 @@ def test_installing_from_the_engines_page_shows_it_installed_and_settles(monkeyp
         return version
 
     monkeypatch.setattr(ev, "install", install)
-    page = EnginesPage(lambda: None)
-    _pump_until(lambda: page._built)
-    collect = page._collect
-    monkeypatch.setattr(page, "_collect", lambda: (collected.append(1), collect())[1])
-    latest = next(
-        r for _g, r in page._built if (r.get_subtitle() or "") == "157.0.1 · not installed"
-    )
+    page = EnginesPage(lambda: collected.append(1))
+    _pump_until(lambda: page._rows)
+    latest = next(r for _g, r in page._rows if r.get_title() == "157.0.1")
+    assert "not installed" in latest.get_subtitle()
     button = latest.get_first_child()
     stack = [latest]
     while stack:
@@ -928,7 +1073,10 @@ def test_installing_from_the_engines_page_shows_it_installed_and_settles(monkeyp
             c = c.get_next_sibling()
     button.emit("clicked")
     _pump_until(
-        lambda: any((r.get_subtitle() or "") == "157.0.1 · installed" for _g, r in page._built)
+        lambda: any(
+            r.get_title() == "157.0.1" and "release · installed" in r.get_subtitle()
+            for _g, r in page._rows
+        )
     )
     import time
 
@@ -1101,6 +1249,7 @@ def test_a_second_click_during_the_snapshot_look_does_not_close_the_browser(monk
     )
     win = w.Window()
     monkeypatch.setattr(win, "_do", lambda p, what: did.append(what))
+    monkeypatch.setattr(w.profile_snapshots, "missing_engine", lambda p: None)
     profile = SimpleNamespace(id="p1", name="work")
     win._on_browser(None, profile)
     win._on_browser(None, profile)  # the double click
@@ -1133,6 +1282,7 @@ def test_a_failed_snapshot_look_says_so_and_starts_this_copy(monkeypatch, tmp_pa
     win = w.Window()
     monkeypatch.setattr(win, "_do", lambda p, what: did.append(what))
     win._toast = toasts.append
+    monkeypatch.setattr(w.profile_snapshots, "missing_engine", lambda p: None)
     profile = SimpleNamespace(id="p1", name="work")
     win._on_browser(None, profile)
     assert "p1" in win._busy

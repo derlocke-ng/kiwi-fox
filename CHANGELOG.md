@@ -1,5 +1,28 @@
 # Changelog
 
+## Unreleased
+
+- **A profile has two buttons: Start browser and Edit.** The container behind it comes and
+  goes with the browser and no longer has a button of its own. If you keep it running after
+  the browser (Preferences, General, "Stay connected"), Disconnect is in the profile's menu.
+- **The browser's version is changed in Edit** (Change Version…), no longer in the menu. The
+  newest release is offered there too, and downloaded when you choose it.
+- **One place for browser versions:** Preferences, Engines lists every version of every
+  browser, with Install and Remove. The separate window behind five "Manage…" buttons is gone.
+- **Starting a profile whose browser version is missing** offers to install it, or to use a
+  newer installed one that fits the profile, instead of showing a command.
+- **Fixed: Camoucat's own window had a random font** (a serif one on 152, a code font on 158
+  and 159). It is now Segoe UI, as on Windows, in your desktop's font size.
+- **Fixed: Camoucat 159 was taken for a beta** and never offered as the newest release. A
+  version's newest stable build is now installed, not its newest beta, and old versions stay
+  available when many new builds come out.
+- **Fixed: `kiwi-fox engine fetch` left Camoucat without a default search engine.** It now
+  prepares the engine the same way the app does.
+- An old profile with a camera and no microphone no longer shows a warning at each start.
+  Kiwi Fox adds the microphone itself.
+- Preferences no longer says "signature verified" for Zen, which signs nothing. Its download
+  is checked against GitHub's checksum, as before.
+
 ## 0.27.1
 
 - **Quitting a browser from Kiwi Fox loses fewer tabs.** Firefox before 163 just ends when

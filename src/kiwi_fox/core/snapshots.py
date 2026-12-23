@@ -387,24 +387,9 @@ def fetch_hint(engine: str, version: str) -> str:
 def fetch_engine(engine: str, version: str, progress=None) -> None:
     """Download and verify an engine version (the same as `kiwi-fox engine
     fetch`)."""
-    from .engines import fetch as camoufox_fetch
-    from .engines import firefox_fetch, torbrowser_fetch
+    from . import engine_versions
 
-    wanted = None if version == "newest" else version
-    if engine == "camoufox":
-        camoufox_fetch.fetch(wanted)
-    elif engine == "firefox":
-        firefox_fetch.fetch(wanted, progress=progress)
-    elif engine == "librewolf":
-        from .engines import librewolf_fetch
-
-        librewolf_fetch.fetch(wanted, progress=progress)
-    elif engine == "zen":
-        from .engines import zen_fetch
-
-        zen_fetch.fetch(wanted, progress=progress)
-    else:
-        torbrowser_fetch.fetch(wanted, progress=progress)
+    engine_versions.install(engine, None if version == "newest" else version, progress=progress)
 
 
 # ------------------------------------------------------------------- listing

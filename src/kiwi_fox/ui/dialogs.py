@@ -617,7 +617,7 @@ class NewProfileDialog(Adw.Dialog):
         elif engine == "camoufox":
             self.engine_state.set_subtitle("Not yet — run “Set up environment” from the menu")
         else:
-            self.engine_state.set_subtitle("Not yet — get it under Browser engines in the menu")
+            self.engine_state.set_subtitle("Not installed yet: get it in Preferences, Engines")
         camoufox = engine == "camoufox"
         self.identity.set_visible(camoufox)
         self.graphics_group.set_visible(camoufox)
@@ -803,7 +803,8 @@ class ProfileEditor(Adw.Dialog):
     are kiwi-proxy's, edited in its editor ("Edit…").
     """
 
-    def __init__(self, profile, on_saved=None) -> None:
+    def __init__(self, profile, on_saved=None, on_version=None) -> None:
+        self._on_version_changed = on_version
         super().__init__(title=f"Edit {profile.name}", content_width=660, content_height=780)
         self._profile = profile
         engine = profile.engine
@@ -814,14 +815,18 @@ class ProfileEditor(Adw.Dialog):
         # ------------------------------------------------------------ profile
         group = Adw.PreferencesGroup(
             title="Profile",
-            description="Takes effect when its container next starts."
+            description="Takes effect when the browser next starts."
             if launch.container_running(profile)
             else "",
         )
         self.name_row = Adw.EntryRow(title="Name")
         self.name_row.set_text(profile.name)
         group.add(self.name_row)
-        group.add(_row("Browser", f"{TITLES[engine]} {engine_version(profile, fp)}"))
+        self.version_row = _row("Browser", f"{TITLES[engine]} {engine_version(profile, fp)}")
+        version = Gtk.Button(label="Change Version…", valign=Gtk.Align.CENTER)
+        version.connect("clicked", self._on_version)
+        self.version_row.add_suffix(version)
+        group.add(self.version_row)
         self.exits = ExitPicker(group, self)
         self.exits.set_engine(engine)
         self.exits.select(profile.exit)
@@ -917,6 +922,23 @@ class ProfileEditor(Adw.Dialog):
         view.add_top_bar(header)
         view.set_content(page)
         self.set_child(view)
+
+    def _on_version(self, *_args) -> None:
+        from .engines import VersionDialog
+
+        VersionDialog(self._profile, self._version_changed).present(self)
+
+    def _version_changed(self, warnings) -> None:
+        """Changed at once, not with Save: what is saved later must carry it."""
+        old = self._fp
+        self._profile = profile = store.load(self._profile.id)
+        self._fp = fp = store.fingerprint_of(profile)
+        if fp is not None and old is not None and self.ua_row.get_text().strip() == old.ua:
+            self.ua_row.set_text(fp.ua)
+        self.version_row.set_subtitle(f"{TITLES[profile.engine]} {engine_version(profile, fp)}")
+        self._say("\n".join(warnings))
+        if self._on_version_changed:
+            self._on_version_changed(profile)
 
     def _open_icons_folder(self, *_args) -> None:
         from ..core import icons
@@ -1033,7 +1055,7 @@ class ProfileEditor(Adw.Dialog):
         reset = Gtk.Button(icon_name="edit-undo-symbolic", valign=Gtk.Align.CENTER)
         reset.set_tooltip_text("Back to the engine's own")
         reset.add_css_class("flat")
-        reset.connect("clicked", lambda *_: self.ua_row.set_text(fp.ua))
+        reset.connect("clicked", lambda *_: self.ua_row.set_text(self._fp.ua))
         self.ua_row.add_suffix(reset)
         self.ua_row.connect("changed", self._on_ua)
         group.add(self.ua_row)
@@ -1282,7 +1304,7 @@ class ProfileDetails(Adw.Dialog):
                 self._on_changed(profile)
 
         self.close()
-        ProfileEditor(self._profile, saved).present(parent)
+        ProfileEditor(self._profile, saved, saved).present(parent)
 
 
 def _row(title: str, subtitle: str) -> Adw.ActionRow:
