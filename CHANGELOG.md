@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.28.1
 
 - **The download of a browser is deleted once it is installed.** Kiwi Fox kept every one,
   up to 1.7 GB each. The next install also deletes the ones that earlier versions left in
