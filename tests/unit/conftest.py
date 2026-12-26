@@ -1,4 +1,5 @@
 import datetime as dt
+import os
 from types import SimpleNamespace
 
 import pytest
@@ -11,8 +12,27 @@ ENGINE = "152.0.4"
 REAL_REPAIR = _launch.repair  # test_container_split tests the real one, with podman faked
 
 
+# Podman as on a machine with nothing on it. The real one, asked from a test's own runtime
+# folder, leaves a pause process behind for good (28 for each run of the window tests).
+NO_PODMAN = """#!/bin/sh
+case "$1" in
+    --version) echo "podman version 5.0.0" ;;
+    ps | images) case "$*" in *json*) echo "[]" ;; esac ;;
+    *) echo "no podman in the unit tests: $*" >&2; exit 125 ;;
+esac
+"""
+
+
+@pytest.fixture(scope="session")
+def _no_podman(tmp_path_factory):
+    folder = tmp_path_factory.mktemp("bin")
+    (folder / "podman").write_text(NO_PODMAN)
+    (folder / "podman").chmod(0o755)
+    return folder
+
+
 @pytest.fixture(autouse=True)
-def _hermetic(tmp_path, monkeypatch):
+def _hermetic(tmp_path, monkeypatch, _no_podman):
     """No test reads or writes the real profile store, and none depends on which
     GPU or window size this particular machine happens to have: a fingerprint
     drawn here must be the same one drawn anywhere."""
@@ -25,6 +45,7 @@ def _hermetic(tmp_path, monkeypatch):
     (runtime / "wayland-0").touch()
     monkeypatch.setenv("XDG_RUNTIME_DIR", str(runtime))
     monkeypatch.setenv("WAYLAND_DISPLAY", "wayland-0")
+    monkeypatch.setenv("PATH", f"{_no_podman}{os.pathsep}{os.environ.get('PATH', '')}")
     # No test starts a watcher (a real transient unit), repairs this machine's
     # podman (the window does at start) or connects to a proxy.
     monkeypatch.setattr("kiwi_fox.core.launch.ensure_watcher", lambda profile: None)
