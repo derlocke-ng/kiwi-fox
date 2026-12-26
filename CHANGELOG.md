@@ -5,6 +5,7 @@
 - **Snapshots can send only what changed** in a profile: with Kiwi Proxy 0.35.0, turn on "Send
   only what changed" in Preferences, Snapshots, once all your devices are updated. The size shown for a
   snapshot is what it added; for a profile that is only in the folder, what restoring it fetches.
+- Restoring by a short snapshot id that several snapshots share is refused; it took the newest.
 
 ## 0.29.0
 

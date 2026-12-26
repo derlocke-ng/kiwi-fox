@@ -328,7 +328,11 @@ def restore(profile_id: str, sid: str) -> Profile:
     as a snapshot first. The downloads stay as they are."""
     _require()
     metas = snap.history(KIND, profile_id)
-    meta = next((m for m in metas if m.id == sid or m.id.startswith(sid)), None)
+    meta = (
+        snap.find(metas, sid)  # kiwi-proxy 0.35: refuses a short id that several have
+        if hasattr(snap, "find")
+        else next((m for m in metas if m.id == sid or m.id.startswith(sid)), None)
+    )
     if meta is None:
         raise RestoreError(f"no snapshot {sid} of this profile in the folder")
     if name := missing_exit(meta):
