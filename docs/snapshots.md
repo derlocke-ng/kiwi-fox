@@ -60,6 +60,8 @@ profiles.
 - **In use elsewhere.** A profile that is open on another device says so in
   its row, and kiwi-fox asks before it starts here. The folder can tell only
   as fast as your sync client carries it.
+  The question says for how long. A computer that crashed never says that it
+  is done: choose **Not in use any more**, and the mark is gone on every device.
 
 ## Restore a profile
 

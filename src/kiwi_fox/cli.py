@@ -1533,17 +1533,19 @@ def _ask_before_start(p: Profile, check) -> str:
     started from the app grid, or "asis" with a note when there is neither."""
     if sys.stdin.isatty():
         snap = profile_snapshots.snap
-        for device, since in check.in_use or []:
-            if (
-                _ask_tty(
-                    f"{p.name} is in use on {device} since {snap.when_text(since)} "
-                    "(as far as the snapshot folder knows). Start anyway? [y/N] ",
-                    {"y": "go", "n": "cancel"},
-                    "n",
-                )
-                == "cancel"
-            ):
+        if check.in_use:
+            _p(f"{p.name} is in use on {check.in_use_text()}, as far as the snapshot folder knows.")
+            answer = _ask_tty(
+                "  [s] start anyway\n"
+                + ("  [x] not in use there any more: start\n" if check.can_clear else "")
+                + "  [c] cancel\nChoice [c]: ",
+                {"s": "go", "c": "cancel"} | ({"x": "clear"} if check.can_clear else {}),
+                "c",
+            )
+            if answer == "cancel":
                 return "cancel"
+            if answer == "clear":
+                check.not_in_use()
         rel = check.relation
         if not (rel and rel.newer_elsewhere):
             return "asis"

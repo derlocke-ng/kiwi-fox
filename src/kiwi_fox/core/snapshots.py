@@ -219,6 +219,7 @@ class StartCheck:
 
     relation: object | None = None  # kiwi_proxy.snapshots.Relation
     in_use: list = None  # [(device, since)]
+    item: str = ""  # the profile's id
 
     @property
     def newer_elsewhere(self) -> bool:
@@ -227,6 +228,22 @@ class StartCheck:
     @property
     def needs_asking(self) -> bool:
         return self.newer_elsewhere or bool(self.in_use)
+
+    def in_use_text(self) -> str:
+        """Where it is in use and for how long: "lime for 60 days (since …)"."""
+        if hasattr(snap, "in_use_text"):
+            return snap.in_use_text(self.in_use)
+        return ", ".join(f"{d} since {snap.when_text(since)}" for d, since in self.in_use)
+
+    @property
+    def can_clear(self) -> bool:
+        return bool(self.in_use) and hasattr(snap, "not_in_use")  # kiwi-proxy 0.34
+
+    def not_in_use(self) -> None:
+        """The user says so: the marks go, for every device. Best effort; a mark that
+        stays asks again at the next start."""
+        with contextlib.suppress(snap.SnapshotError, OSError):
+            snap.not_in_use(KIND, self.item, self.in_use)
 
 
 def before_start(profile: Profile) -> StartCheck:
@@ -240,7 +257,7 @@ def before_start(profile: Profile) -> StartCheck:
         in_use = snap.in_use_elsewhere(KIND, profile.id)
     except (snap.SnapshotError, OSError):
         return StartCheck(None, [])
-    return StartCheck(rel if s.ask_older else None, in_use)
+    return StartCheck(rel if s.ask_older else None, in_use, profile.id)
 
 
 def keep_mine(profile: Profile, check: StartCheck):

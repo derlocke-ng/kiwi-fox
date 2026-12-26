@@ -1308,3 +1308,46 @@ def test_zen_is_offered_wherever_a_browser_is_chosen(monkeypatch, tmp_path):
     assert shown == [TITLES[e] for e in ev.ENGINES] and "Zen" in shown
     dialog.engine_row.set_selected(shown.index("Zen"))
     assert "side bar" in dialog.engine_row.get_subtitle()
+
+
+def test_the_in_use_question_offers_to_clear_a_stale_mark(monkeypatch):
+    import types
+
+    from kiwi_fox.ui.start_prompt import in_use_dialog
+
+    check = types.SimpleNamespace(in_use_text=lambda: "lime for 60 days (since …)", can_clear=True)
+    got = []
+    dialog = in_use_dialog("work", check, got.append)
+    assert "lime for 60 days" in dialog.get_body()
+    assert dialog.get_response_label("clear") == "Not in use any more"
+    dialog.emit("response", "clear")
+    assert got == ["clear"]
+    check.can_clear = False  # an older Kiwi Proxy cannot
+    assert not in_use_dialog("work", check, got.append).has_response("clear")
+
+
+def test_not_in_use_any_more_clears_the_mark_and_starts(monkeypatch, tmp_path):
+    from types import SimpleNamespace
+
+    from kiwi_fox.ui import window as w
+
+    if w.snapshot_ui is None:
+        pytest.skip("kiwi-proxy without snapshots")
+    _engines(monkeypatch, tmp_path)
+    shown, did, cleared = [], [], []
+    monkeypatch.setattr(Adw.AlertDialog, "present", lambda self, _parent: shown.append(self))
+    win = w.Window()
+    monkeypatch.setattr(win, "_open", lambda p: did.append(p.name))
+    check = SimpleNamespace(
+        relation=None,
+        in_use=[("lime", None)],
+        in_use_text=lambda: "lime for 60 days",
+        can_clear=True,
+        not_in_use=lambda: cleared.append(1),
+    )
+    for answer in ("cancel", "start", "clear"):
+        win._ask_before_start(SimpleNamespace(id="p1", name=answer), check)
+        shown[-1].emit("response", answer)
+    _pump_until(lambda: len(did) == 2)
+    assert did == ["start", "clear"] and cleared == [1]
+    win.destroy()

@@ -482,3 +482,41 @@ def test_the_files_a_delete_takes_along_are_counted(tmp_path, monkeypatch, fp):
     (paths.profile_dir(p.id) / "downloads" / "sub").mkdir()
     (paths.profile_dir(p.id) / "downloads" / "sub" / "b.pdf").write_text("x")
     assert store.downloads(p.id) == n + 2
+
+
+def test_a_mark_a_crash_left_is_said_with_its_age_and_cleared(tmp_path, monkeypatch, fp):
+    import datetime as dt
+    import importlib
+    import sys
+
+    from kiwi_fox import cli
+
+    folder = importlib.import_module("kiwi_proxy.snapshots.folder")
+    now = folder._now
+    shared = tmp_path / "shared"
+    device(tmp_path, monkeypatch, "lime")
+    fox.snap.setup(shared, PASS, device_name="lime")
+    item, ex = make_profile(fp)
+    fox.take(item)
+    monkeypatch.setattr(folder, "_now", lambda: now() - dt.timedelta(days=60, hours=1))
+    fox.started(item)  # and crashed
+    monkeypatch.setattr(folder, "_now", now)
+    device(tmp_path, monkeypatch, "titan")
+    fox.snap.setup(shared, PASS, device_name="titan")
+    exits.create("mullvad", Endpoint(host="10.64.0.1", port=1080), exit_id=ex.id)
+    item = fox.restore(item.id, fox.snap.history(fox.KIND, item.id)[0].id)
+
+    check = fox.before_start(item)
+    assert check.in_use_text().startswith("lime for 60 days (since ") and check.can_clear
+    monkeypatch.setattr(sys.stdin, "isatty", lambda: True, raising=False)
+    answers, asked = iter(["c", "s", "x"]), []
+    monkeypatch.setattr("builtins.input", lambda q: (asked.append(q), next(answers))[1])
+    args = cli.build_parser().parse_args(["run", "work"])
+
+    def look():
+        return cli._look_before_start(store.load(item.id), args)
+
+    assert look() is None  # cancelled
+    assert look() is not None and fox.before_start(item).in_use  # started anyway: it stays
+    assert look() is not None and not fox.before_start(item).in_use  # not in use any more
+    assert len(asked) == 3 and look() is not None, "nothing left to ask"
