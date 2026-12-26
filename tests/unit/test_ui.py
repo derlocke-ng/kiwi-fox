@@ -963,10 +963,11 @@ def test_the_notice_offers_newer_snapshots_and_imports_them(snapshot_device, tmp
     snapshot_device.running.discard(p.id)
     _pump_until(lambda: win._newer())  # the folder read again after the first try
     win._import_newer()
-    _pump_until(lambda: store.load(p.id).tags == ["shopping"])
+    # not store.load(): between the restore's two renames the profile's folder is not there
     _pump_until(
         lambda: win._relations.get(p.id) is not None and win._relations[p.id].state == "same"
     )
+    assert store.load(p.id).tags == ["shopping"]
     assert not win.notice.shown
     assert notice_text(list("abcde")) == "5 newer snapshots in your folder: a, b, c and 2 more"
 
