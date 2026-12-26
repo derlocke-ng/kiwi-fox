@@ -147,6 +147,11 @@ def _extra(profile: Profile) -> dict:
 
 
 # --------------------------------------------------------------------- take
+def sent(meta) -> int:
+    """What a snapshot added to the folder (its whole size before kiwi-proxy 0.35)."""
+    return getattr(meta, "sent", meta.size)
+
+
 def take(profile: Profile, *, aside: bool = False, supersede=None):
     """Snapshot a stopped profile now."""
     _require()

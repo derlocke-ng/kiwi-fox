@@ -30,6 +30,7 @@ logins, cookies, history, bookmarks, site storage, extensions and open tabs.
 It leaves out what the browser rebuilds by itself (caches, safe-browsing
 lists, remote settings, crash reports, lock files) and the profile's
 downloads. A profile of 243 MB on disk was a 9 MB snapshot.
+After the first one, a snapshot of a bigger profile sends only what changed.
 
 ## When snapshots are taken
 

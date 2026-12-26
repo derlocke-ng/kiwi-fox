@@ -1655,7 +1655,7 @@ def cmd_snapshot(a: argparse.Namespace) -> int:
                 _p(f"{p.name}: running, skipped (snapshots are taken of stopped profiles)")
                 continue
             meta = profile_snapshots.take(p)
-            _p(f"{p.name}: snapshot taken ({snap.size_text(meta.size)})")
+            _p(f"{p.name}: snapshot taken ({snap.size_text(profile_snapshots.sent(meta))})")
         return 0
     if cmd == "history":
         pid, name = _profile_ref(a.ref)
@@ -1666,7 +1666,7 @@ def cmd_snapshot(a: argparse.Namespace) -> int:
         for meta in metas:
             aside = " · kept before a restore" if meta.aside else ""
             _p(
-                f"{meta.id}  {snap.when_text(meta.created):20} {meta.device:12} {snap.size_text(meta.size):>8}{aside}"
+                f"{meta.id}  {snap.when_text(meta.created):20} {meta.device:12} {snap.size_text(profile_snapshots.sent(meta)):>8}{aside}"
             )
         return 0
     if cmd == "restore":

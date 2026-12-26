@@ -1021,7 +1021,7 @@ class Window(Adw.ApplicationWindow):
                     for x in (
                         f"{engine} {version}".strip(),
                         f"from {head.device}, {snap.when_text(head.created)}",
-                        snap.size_text(head.size),
+                        snap.size_text(getattr(head, "total", head.size)),
                     )
                     if x
                 )
@@ -1319,7 +1319,7 @@ class Window(Adw.ApplicationWindow):
             if launch.running(profile):
                 skipped += 1
                 continue
-            size += profile_snapshots.take(profile).size
+            size += profile_snapshots.sent(profile_snapshots.take(profile))
             taken += 1
         if not taken and not skipped:
             return "nothing to snapshot yet"
